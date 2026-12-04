@@ -49,11 +49,15 @@ func (r *Renderer) SetSiteData(fn SiteDataFunc) {
 // Echo v5 签名为 (c *Context, w io.Writer, name string, data any)，
 // 与 v4 的 (w io.Writer, name string, data any, c Context) 参数顺序不同，切勿混用。
 func (r *Renderer) Render(c *echo.Context, w io.Writer, name string, data any) error {
-	// 若渲染数据是 map，注入后台路径前缀、CSRF token 与站点数据供模板使用。
+	// 若渲染数据是 map，注入网关前缀、后台路径前缀、CSRF token 与站点数据供模板使用。
 	if m, ok := data.(map[string]any); ok {
-		if _, exists := m["AdminBase"]; !exists {
-			m["AdminBase"] = handler.AdminBase()
+		base, _ := c.Get("publicBase").(string)
+		m["Base"] = base
+		adminBase, _ := m["AdminBase"].(string)
+		if adminBase == "" {
+			adminBase = handler.AdminBase()
 		}
+		m["AdminBase"] = base + adminBase
 		if ck, err := c.Cookie("daohang_csrf"); err == nil && ck.Value != "" {
 			m["CSRFToken"] = ck.Value
 		}

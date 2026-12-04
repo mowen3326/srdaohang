@@ -33,7 +33,7 @@
         <div class="bg-grid">
           {{ range .Backgrounds }}
           <div class="bg-card{{ if .Active }} active{{ end }}">
-            <div class="bg-thumb" style="background-image:url('/uploads/{{ .Filename }}')">
+            <div class="bg-thumb" style="background-image:url('{{ .Base }}/uploads/{{ .Filename }}')">
               {{ if .Active }}<span class="bg-badge">使用中</span>{{ end }}
             </div>
             <div class="bg-meta">

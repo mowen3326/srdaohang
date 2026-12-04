@@ -1,13 +1,13 @@
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="/">
+    <a class="brand" href="{{ .Base }}/">
       <span class="brand-logo{{ if .Logo }} has-img{{ end }}" aria-hidden="true">
         {{ if and .LogoLight .LogoDark }}
           {{ if eq .LogoLight .LogoDark }}
-            <img src="/uploads/{{ .LogoLight }}" alt="" class="brand-logo-img">
+            <img src="{{ .Base }}/uploads/{{ .LogoLight }}" alt="" class="brand-logo-img">
           {{ else }}
-            <img src="/uploads/{{ .LogoLight }}" alt="" class="brand-logo-img logo-light">
-            <img src="/uploads/{{ .LogoDark }}" alt="" class="brand-logo-img logo-dark">
+            <img src="{{ .Base }}/uploads/{{ .LogoLight }}" alt="" class="brand-logo-img logo-light">
+            <img src="{{ .Base }}/uploads/{{ .LogoDark }}" alt="" class="brand-logo-img logo-dark">
           {{ end }}
         {{ else }}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">

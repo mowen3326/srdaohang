@@ -1,6 +1,6 @@
 {{ template "head.html" . }}
 {{ if .Background }}
-<div class="site-background" style="background-image:url('/uploads/{{ .Background.Filename }}')"></div>
+<div class="site-background" style="background-image:url('{{ .Base }}/uploads/{{ .Background.Filename }}')"></div>
 {{ end }}
 {{ template "header.html" . }}
 

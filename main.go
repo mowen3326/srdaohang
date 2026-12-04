@@ -6,12 +6,15 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -30,6 +33,11 @@ var staticFS embed.FS
 
 func main() {
 	cfg := config.Load()
+
+	// 统一网关前缀与 socket 路径。未设置时保持原有根路径访问行为，
+	// 因此 Docker / systemd / 手动启动方式完全不受影响。
+	gatewayPrefix := strings.TrimRight(os.Getenv("GATEWAY_PREFIX"), "/")
+	gatewaySocket := os.Getenv("GATEWAY_SOCKET")
 
 	db, err := store.OpenSQLite(cfg.DBPath)
 	if err != nil {
@@ -75,7 +83,10 @@ func main() {
 	e.Renderer = renderer
 	e.HTTPErrorHandler = errorHandler(renderer, db)
 
-	// 中间件
+	// Echo v5 的路由匹配发生在 Use 中间件之前，前缀剥离必须放在 Pre 中。
+	// 同一个 Pre 中间件还会包装响应写入器，在 Location 写出前补上网关前缀。
+	// 端口直连请求不带前缀，两项均为空操作。
+	e.Pre(gatewayBaseMiddleware(gatewayPrefix))
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
 	e.Use(middleware.Gzip())
@@ -170,10 +181,50 @@ func main() {
 		"session_days", int(cfg.SessionTTL.Hours()/24),
 	)
 
-	sc := echo.StartConfig{Address: cfg.Addr}
-	if err := sc.Start(ctx, e); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("服务异常退出", "error", err)
-		os.Exit(1)
+	servers := make([]*http.Server, 0, 2)
+
+	// 统一网关入口：与 TCP 端口共用同一个 echo.Handler，业务逻辑完全一致。
+	if gatewaySocket != "" {
+		if err := os.Remove(gatewaySocket); err != nil && !os.IsNotExist(err) {
+			slog.Error("无法清理旧网关 socket", "error", err, "socket", gatewaySocket)
+			os.Exit(1)
+		}
+		ln, err := net.Listen("unix", gatewaySocket)
+		if err != nil {
+			slog.Error("网关 socket 监听失败", "error", err, "socket", gatewaySocket)
+			os.Exit(1)
+		}
+		if err := os.Chmod(gatewaySocket, 0666); err != nil {
+			slog.Warn("网关 socket 权限设置失败", "error", err)
+		}
+		gwServer := &http.Server{Handler: e}
+		servers = append(servers, gwServer)
+		go func() {
+			if err := gwServer.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("网关服务异常退出", "error", err)
+			}
+		}()
+		slog.Info("统一网关已监听", "socket", gatewaySocket, "prefix", gatewayPrefix)
+	}
+
+	// 端口直连入口：未设置 GATEWAY_SOCKET 时仍是原来的单 TCP 服务。
+	tcpServer := &http.Server{Addr: cfg.Addr, Handler: e}
+	servers = append(servers, tcpServer)
+	go func() {
+		if err := tcpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("服务异常退出", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	<-ctx.Done()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, srv := range servers {
+		_ = srv.Shutdown(shutdownCtx)
+	}
+	if gatewaySocket != "" {
+		_ = os.Remove(gatewaySocket)
 	}
 	slog.Info("服务已停止")
 }
@@ -231,6 +282,56 @@ func cacheControl(next echo.HandlerFunc) echo.HandlerFunc {
 		return next(c)
 	}
 }
+
+// gatewayBaseMiddleware 识别统一网关前缀并把它从路由路径中剥离。
+// 网关转发时保留 /app/xxx 前缀，而本项目路由注册在根路径；端口直连请求
+// 不带前缀，此处为空操作。base 存入 Context 供模板与跳转使用。
+func gatewayBaseMiddleware(prefix string) func(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			base := ""
+			p := c.Request().URL.Path
+			if prefix != "" && (p == prefix || strings.HasPrefix(p, prefix+"/")) {
+				base = prefix
+				if p == prefix {
+					c.Request().URL.Path = "/"
+				} else {
+					c.Request().URL.Path = strings.TrimPrefix(p, prefix)
+				}
+				c.Request().URL.RawPath = ""
+				c.Request().RequestURI = c.Request().URL.RequestURI()
+			}
+			c.Set("publicBase", base)
+			if base != "" {
+				c.SetResponse(&prefixRedirectWriter{ResponseWriter: c.Response(), base: base})
+			}
+			return next(c)
+		}
+	}
+}
+
+// prefixRedirectWriter 在响应头真正写出前给 Location 补上网关前缀。
+// Echo 的 c.Redirect 会立即调用 WriteHeader，后置中间件来不及修改。
+type prefixRedirectWriter struct {
+	http.ResponseWriter
+	base string
+	done bool
+}
+
+func (w *prefixRedirectWriter) WriteHeader(code int) {
+	if !w.done {
+		w.done = true
+		loc := w.Header().Get("Location")
+		if loc != "" && strings.HasPrefix(loc, "/") && loc != w.base &&
+			!strings.HasPrefix(loc, w.base+"/") {
+			w.Header().Set("Location", w.base+loc)
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap 让 echo.UnwrapResponse 能取回底层 *echo.Response。
+func (w *prefixRedirectWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // restartProcess 自重启：重新拉起自身进程并退出当前进程。
 //

@@ -7,10 +7,10 @@
       <div class="login-logo">
         {{ if and .LogoLight .LogoDark }}
           {{ if eq .LogoLight .LogoDark }}
-            <img src="/uploads/{{ .LogoLight }}" alt="">
+            <img src="{{ .Base }}/uploads/{{ .LogoLight }}" alt="">
           {{ else }}
-            <img src="/uploads/{{ .LogoLight }}" alt="" class="logo-light">
-            <img src="/uploads/{{ .LogoDark }}" alt="" class="logo-dark">
+            <img src="{{ .Base }}/uploads/{{ .LogoLight }}" alt="" class="logo-light">
+            <img src="{{ .Base }}/uploads/{{ .LogoDark }}" alt="" class="logo-dark">
           {{ end }}
         {{ else }}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -40,7 +40,7 @@
     </label>
 
     <button type="submit" class="btn-primary btn-block">登 录</button>
-    <a class="login-back" href="/">← 返回首页</a>
+    <a class="login-back" href="{{ .Base }}/">← 返回首页</a>
   </form>
 </main>
 

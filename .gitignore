@@ -21,3 +21,7 @@ DEPLOY.md
 # Docker 镜像导出文件
 *.tar
 srdaohang-image.zip
+
+# 飞牛 fnOS 专用打包目录（本地使用，不随 GitHub 源码发布）
+/packaging/fnos/
+

@@ -15,7 +15,7 @@
         <div class="logo-row">
           <div class="logo-preview">
             {{ if .LogoLight }}
-              <img src="/uploads/{{ .LogoLight }}" alt="浅色 Logo">
+              <img src="{{ .Base }}/uploads/{{ .LogoLight }}" alt="浅色 Logo">
             {{ else }}
               <span class="logo-preview-default">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -47,7 +47,7 @@
         <div class="logo-row">
           <div class="logo-preview">
             {{ if .LogoDark }}
-              <img src="/uploads/{{ .LogoDark }}" alt="暗黑 Logo">
+              <img src="{{ .Base }}/uploads/{{ .LogoDark }}" alt="暗黑 Logo">
             {{ else }}
               <span class="logo-preview-default">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -82,7 +82,7 @@
         <div class="logo-row">
           <div class="logo-preview">
             {{ if .Favicon }}
-              <img src="/uploads/{{ .Favicon }}" alt="当前 Favicon">
+              <img src="{{ .Base }}/uploads/{{ .Favicon }}" alt="当前 Favicon">
             {{ else }}
               <span class="dim">未设置</span>
             {{ end }}
