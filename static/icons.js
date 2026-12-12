@@ -55,32 +55,82 @@
   }
 
   /* ---------- 剪贴板：HTTPS 用 Clipboard API，HTTP 退回复制命令 ---------- */
-  function legacyCopy(text) {
+  /* 模态 <dialog> 打开时，它之外的元素是 inert：临时 textarea 若挂在 body 上就
+     拿不到焦点，execCommand('copy') 仍可能返回 true，于是「提示已复制但剪贴板
+     是空的」。复制用的临时节点必须挂进当前打开的 dialog 内部。 */
+  function copyHost(el) {
+    if (el && el.closest) {
+      var own = el.closest('dialog[open]');
+      if (own) return own;
+    }
+    return document.querySelector('dialog[open]') || document.body;
+  }
+
+  function legacyCopy(text, el) {
     return new Promise(function (resolve, reject) {
+      var host = copyHost(el);
+      var prev = document.activeElement;
       var ta = document.createElement('textarea');
       ta.value = text;
       ta.setAttribute('readonly', '');
+      ta.setAttribute('aria-hidden', 'true');
       ta.style.position = 'fixed';
       ta.style.top = '0';
       ta.style.left = '-9999px';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      ta.setSelectionRange(0, text.length);
+      ta.style.opacity = '0';
+      host.appendChild(ta);
       var ok = false;
-      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-      document.body.removeChild(ta);
+      try {
+        ta.focus();
+        ta.select();
+        if (ta.setSelectionRange) ta.setSelectionRange(0, text.length);
+        /* 必须确认真的拿到焦点且整段都被选中，复制命令的返回值才可信；
+           否则它可能返回 true，实际复制的却是上一次的选区或空内容。 */
+        var focused = document.activeElement === ta;
+        var selected = ta.selectionStart === 0 && ta.selectionEnd === text.length;
+        if (focused && selected) ok = document.execCommand('copy') === true;
+      } catch (e) {
+        ok = false;
+      }
+      if (ta.parentNode) ta.parentNode.removeChild(ta);
+      if (prev && prev !== document.body && prev.focus) {
+        try { prev.focus(); } catch (e) { /* 恢复焦点失败不影响复制结果 */ }
+      }
       if (ok) resolve(); else reject(new Error('copy failed'));
     });
   }
 
-  function copyText(text) {
+  /* 兜底：直接选中页面上可见的 class 文本再复制。文本可见、可选中，
+     不依赖隐藏文本框的焦点，个别浏览器上比上面的方案更可靠。 */
+  function selectionCopy(node, text) {
+    return new Promise(function (resolve, reject) {
+      var sel = window.getSelection && window.getSelection();
+      if (!node || !node.isConnected || !sel) {
+        reject(new Error('copy failed'));
+        return;
+      }
+      var range = document.createRange();
+      range.selectNodeContents(node);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      var ok = false;
+      try { ok = document.execCommand('copy') === true; } catch (e) { ok = false; }
+      var selected = sel.rangeCount > 0 && sel.toString().replace(/\s+$/, '') === String(text);
+      if (ok && selected) resolve(); else reject(new Error('copy failed'));
+    });
+  }
+
+  function copyText(text, el, node) {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(text).catch(function () {
-        return legacyCopy(text);
+        return legacyCopy(text, el);
+      }).catch(function () {
+        return selectionCopy(node, text);
       });
     }
-    return legacyCopy(text);
+    return legacyCopy(text, el).catch(function () {
+      return selectionCopy(node, text);
+    });
   }
 
   function selectNode(node) {
@@ -225,7 +275,7 @@
     btn.className = 'btn-mini';
     btn.textContent = '复制';
     btn.addEventListener('click', function () {
-      copyText(cls).then(function () {
+      copyText(cls, btn, code).then(function () {
         btn.textContent = '已复制';
         btn.classList.add('copied');
         showStatus('已复制 ' + cls);
@@ -235,7 +285,7 @@
           btn.classList.remove('copied');
         }, 1600);
       }).catch(function () {
-        showStatus('复制失败，请手动选中后复制', true);
+        showStatus('自动复制被浏览器拦截，已选中 class，请按 Ctrl+C 复制', true);
         selectNode(code);
       });
     });
