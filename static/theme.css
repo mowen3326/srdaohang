@@ -498,37 +498,138 @@ code {
 /* 侧边栏模式：页面容器改为左右分栏 */
 body.layout-sidebar .page {
   display: flex;
-  gap: 24px;
+  gap: 26px;
   align-items: flex-start;
 }
+/* 左侧菜单：整列是一张和网址卡片同质感的长卡片，高度随分类数量自然撑开 */
 body.layout-sidebar .category-sidebar {
-  position: sticky;
-  top: 78px;
-  width: 200px;
+  width: 232px;
   display: block;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 body.layout-sidebar .category-sidebar .cat-nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
+
+/* 菜单抬头：左边“分类”，右边展开/收起 */
+.cat-nav-title { display: none; }
+body.layout-sidebar .category-sidebar .cat-nav-tools {
+  padding: 2px 4px 8px;
+  gap: 2px;
+}
+body.layout-sidebar .category-sidebar .cat-nav-title {
+  display: block;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--text-dim);
+}
+body.layout-sidebar .category-sidebar .cat-nav-tool {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 11.5px;
+}
+body.layout-sidebar .category-sidebar .cat-nav-tool:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 菜单行：平铺的行，靠悬停/选中底色区分，不再逐项加边框 */
 body.layout-sidebar .cat-nav-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 34px 9px 12px;
+  padding: 9px 32px 9px 10px;
   border-radius: 9px;
   color: var(--text-dim);
   font-size: 13.5px;
+  line-height: 1.45;
   text-decoration: none;
   transition: background .15s, color .15s;
 }
-body.layout-sidebar .cat-nav-item:hover { background: var(--surface-hover); color: var(--text); }
-body.layout-sidebar .cat-nav-item.active {
+body.layout-sidebar .cat-nav-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* 分类名前的竖条：与正文分类标题同一套按层级换色的规则 */
+body.layout-sidebar .category-sidebar .cat-nav-item::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg,
+    hsl(calc(250 - var(--depth, 0) * 55) 78% 56%),
+    hsl(calc(285 - var(--depth, 0) * 55) 78% 56%));
+}
+body.layout-sidebar .category-sidebar .cat-nav-row:not([data-depth="0"]) > .cat-nav-item::before {
+  width: 2px;
+  height: 11px;
+}
+body.layout-sidebar .category-sidebar .cat-nav-all::before { display: none; }
+body.layout-sidebar .category-sidebar .cat-nav-item.active::before {
+  background: rgba(255, 255, 255, .9);
+}
+body.layout-sidebar .cat-nav-item.active,
+body.layout-sidebar .cat-nav-item.active:hover {
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #fff;
   font-weight: 600;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 24%, transparent);
 }
+/* 折叠箭头贴着行的圆角 */
+body.layout-sidebar .category-sidebar .cat-nav-toggle { border-radius: 0 9px 9px 0; }
+body.layout-sidebar .category-sidebar .cat-nav-toggle:hover { background: var(--accent-soft); }
+body.layout-sidebar .category-sidebar .cat-nav-row.active .cat-nav-toggle:hover { background: rgba(255, 255, 255, .18); }
+
+/* 一级分类名加粗，深层分类略小并内缩，层级一眼可分 */
+body.layout-sidebar .category-sidebar .cat-nav-row[data-depth="0"] > .cat-nav-item {
+  font-weight: 600;
+}
+body.layout-sidebar .category-sidebar .cat-nav-row:not([data-depth="0"]) > .cat-nav-item {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+body.layout-sidebar .category-sidebar .cat-nav-row:not([data-depth="0"]) > .cat-nav-item:hover {
+  color: var(--accent);
+}
+/* 深层分类选中（含悬停）必须压过上面的灰色/主题色，否则渐变底上文字看不见 */
+body.layout-sidebar .category-sidebar .cat-nav-row:not([data-depth="0"]) > .cat-nav-item.active,
+body.layout-sidebar .category-sidebar .cat-nav-row:not([data-depth="0"]) > .cat-nav-item.active:hover {
+  color: #fff;
+}
+/* 数量胶囊和分类标题旁的数量保持同一种描边样式 */
+body.layout-sidebar .category-sidebar .cat-nav-count {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+body.layout-sidebar .category-sidebar .cat-nav-row .cat-nav-item.active .cat-nav-count {
+  border-color: transparent;
+  background: #fff;
+  color: var(--accent);
+  font-weight: 700;
+}
+body.layout-sidebar .category-sidebar .cat-nav-all.active .cat-nav-count {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: transparent;
+  color: var(--accent);
+}
+body.layout-sidebar .category-sidebar .cat-nav-all.active {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
 .cat-nav-emoji { font-size: 14px; line-height: 1; }
 .cat-nav-img { width: 16px; height: 16px; object-fit: contain; }
 .cat-nav-fa { font-size: 14px; }

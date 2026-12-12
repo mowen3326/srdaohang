@@ -392,8 +392,8 @@
     if (!navID) continue;
     navItemByID[navID] = navEntries[ne];
     (navItemsByID[navID] = navItemsByID[navID] || []).push(navEntries[ne]);
-    // 与后台分类树一致：一级展开，更深层默认收起
-    navExpanded[navID] = navEntries[ne].getAttribute('data-depth') === '0';
+    // 默认全部展开：分类菜单一次性完整显示，不需要逐层点开
+    navExpanded[navID] = true;
   }
 
   function navRowOf(entry) {
