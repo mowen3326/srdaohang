@@ -657,6 +657,114 @@ body.layout-sidebar .category-content .category.active { display: block; }
 }
 .check input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 
+/* ---------- 首页自定义右键菜单 ---------- */
+.ctx-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 168px;
+  max-width: min(280px, 90vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  animation: fade .12s ease;
+}
+.ctx-menu[hidden] { display: none; }
+.ctx-menu-item {
+  display: flex; align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border: none; border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px; font-family: inherit; text-align: left;
+  cursor: pointer;
+}
+.ctx-menu-item:hover, .ctx-menu-item:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+  outline: none;
+}
+.ctx-menu-sep { height: 1px; margin: 5px 6px; background: var(--border); }
+
+/* ---------- 首页右键快捷弹窗 ---------- */
+.quick-dialog {
+  position: fixed; inset: 0; margin: auto;
+  width: min(460px, 92vw);
+  height: fit-content;
+  max-height: min(88vh, 760px);
+  overflow-y: auto;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-solid);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.quick-dialog::backdrop {
+  background: rgba(0, 0, 0, .5);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.quick-dialog-title { font-size: 16px; margin-bottom: 18px; }
+
+.quick-field { display: block; margin-bottom: 14px; }
+.quick-field > span {
+  display: block;
+  font-size: 13px; font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--text);
+}
+.quick-field .req { color: #ef4444; font-weight: 700; }
+.quick-field .field-hint {
+  font-size: 12px; font-weight: 400; font-style: normal;
+  color: var(--text-dim);
+}
+.quick-field input, .quick-field select {
+  width: 100%; height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); color: var(--text);
+  font-size: 14px; font-family: inherit;
+  outline: none;
+  transition: border-color .18s, box-shadow .18s;
+}
+.quick-field input:focus, .quick-field select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.quick-field select { cursor: pointer; }
+.quick-field input::placeholder { color: var(--text-dim); opacity: .75; }
+
+.quick-dialog-actions {
+  display: flex; justify-content: flex-end;
+  gap: 10px; margin-top: 18px;
+}
+.quick-hint, .quick-form-error {
+  font-size: 12px; margin-top: 8px; line-height: 1.5;
+}
+.quick-hint { color: var(--text-dim); }
+.quick-form-error { color: #ef4444; }
+.quick-hint[hidden], .quick-form-error[hidden] { display: none; }
+
+.quick-toast {
+  position: fixed; left: 50%; bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 130;
+  max-width: min(420px, 90vw);
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--text); color: var(--surface-solid);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  animation: fade .18s ease;
+}
+.quick-toast[hidden] { display: none; }
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 640px) {
   .wrap { padding-inline: 14px; }
@@ -677,6 +785,8 @@ body.layout-sidebar .category-content .category.active { display: block; }
   .search-box { width: 0; min-width: 0; }
   .search-box:not([hidden]) { flex: 1 1 auto; width: auto; max-width: 50vw; min-width: 120px; }
   :root { --gap: 10px; --radius: 12px; }
+  .ctx-menu { min-width: 152px; }
+  .quick-dialog { width: 94vw; max-height: 90vh; padding: 18px; }
   .link-icon-wrap, .link-icon { width: 34px; height: 34px; }
   .empty-state { padding: 50px 16px; }
 }

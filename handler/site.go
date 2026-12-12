@@ -20,6 +20,32 @@ func NewSite(cfg *config.Config, s store.Store) *SiteHandler {
 	return &SiteHandler{cfg: cfg, store: s}
 }
 
+// csrfForPage 给首页右键弹窗准备 CSRF token。
+// 老会话可能只有 session Cookie 没有 CSRF Cookie；后台路由会自动补发，
+// 但用户可能登录后就一直停留在首页，因此这里也补一份并把 token 写进模板数据。
+func (h *SiteHandler) csrfForPage(c *echo.Context, loggedIn bool) string {
+	if ck, err := c.Cookie(csrfCookieName); err == nil && ck.Value != "" {
+		return ck.Value
+	}
+	if !loggedIn {
+		return ""
+	}
+	token, err := newCSRFToken(h.cfg.SessionKey)
+	if err != nil {
+		return ""
+	}
+	c.SetCookie(&http.Cookie{
+		Name:     csrfCookieName,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   int(h.cfg.SessionTTL.Seconds()),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   h.cfg.Secure,
+	})
+	return token
+}
+
 // Index 渲染首页：查询分类与链接并按分类组装。
 func (h *SiteHandler) Index(c *echo.Context) error {
 	ctx := c.Request().Context()
@@ -39,14 +65,19 @@ func (h *SiteHandler) Index(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if requireLogin == "1" && !verifyToken(readSessionCookie(c), h.cfg.SessionKey) {
+	loggedIn := verifyToken(readSessionCookie(c), h.cfg.SessionKey)
+	if requireLogin == "1" && !loggedIn {
 		return c.Redirect(http.StatusSeeOther, AdminURL("/login?next=/"))
 	}
+
+	csrfToken := h.csrfForPage(c, loggedIn)
 
 	cats, err := h.store.ListCategories(ctx)
 	if err != nil {
 		return err
 	}
+	// visible 会原地过滤 cats 的底层数组，先复制一份给右键弹窗的“全部分类”使用。
+	allCats := append([]model.Category(nil), cats...)
 	links, err := h.store.ListLinks(ctx)
 	if err != nil {
 		return err
@@ -143,7 +174,9 @@ func (h *SiteHandler) Index(c *echo.Context) error {
 	totalLinks := len(links)
 	return c.Render(http.StatusOK, "index.html", map[string]any{
 		"Categories": visible,
-		"TotalLinks": totalLinks,
+		// 含空分类的全量列表，供首页右键弹窗的下拉框使用。
+		"AllCategories": allCats,
+		"TotalLinks":    totalLinks,
 		// 数据库中是否存在分类（含空分类），用于空状态给出更准确的提示
 		"HasCategories":  len(cats) > 0,
 		"Background":     bg,
@@ -159,6 +192,9 @@ func (h *SiteHandler) Index(c *echo.Context) error {
 		// 当前访问者是否已登录（用于控制是否展示后台入口，避免泄露后台路径）。
 		// 注意：不能用 IsAdmin（那会触发前台加载 admin.css，破坏前台顶栏样式），
 		// 单独用 IsLoggedIn 标志。
-		"IsLoggedIn": verifyToken(readSessionCookie(c), h.cfg.SessionKey),
+		"IsLoggedIn": loggedIn,
+		// 首页右键管理项只依赖登录态（本项目当前仅一个管理员账号）。
+		"CanQuickAdd": loggedIn,
+		"CSRFToken":   csrfToken,
 	})
 }

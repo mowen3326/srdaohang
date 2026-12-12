@@ -148,27 +148,61 @@ func queryInt64(c *echo.Context, key string, def int64) int64 {
 
 // ---------- 分类 ----------
 
-func (h *AdminHandler) CreateCategory(c *echo.Context) error {
+// buildCategoryFromForm 从表单构造分类对象；fallback 非空时为编辑模式。
+// 新增与快捷新增共用这套校验，避免后台表单和首页右键弹窗规则漂移。
+func (h *AdminHandler) buildCategoryFromForm(c *echo.Context, fallback *model.Category) (*model.Category, error) {
 	name, _ := echo.FormValueOr[string](c, "name", "")
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "分类名称不能为空")
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "分类名称不能为空")
 	}
 
 	icon, _ := echo.FormValueOr[string](c, "icon", "")
+	cat := &model.Category{
+		Name: name,
+		Icon: strings.TrimSpace(icon),
+	}
+
+	if fallback != nil {
+		cat.ID = fallback.ID
+		// 编辑时显式提交 0 表示放到最前；字段缺失才沿用原值。
+		cat.SortOrder = fallback.SortOrder
+		if v, err := echo.FormValueOr[int](c, "sort_order", fallback.SortOrder); err == nil {
+			cat.SortOrder = v
+		}
+		return cat, nil
+	}
+
 	sortOrder, ok := formInt(c, "sort_order")
 	if !ok || sortOrder == 0 {
 		sortOrder = h.nextCategorySort(c)
 	}
+	cat.SortOrder = sortOrder
+	return cat, nil
+}
 
-	if err := h.store.CreateCategory(c.Request().Context(), &model.Category{
-		Name:      name,
-		Icon:      strings.TrimSpace(icon),
-		SortOrder: sortOrder,
-	}); err != nil {
+func (h *AdminHandler) CreateCategory(c *echo.Context) error {
+	cat, err := h.buildCategoryFromForm(c, nil)
+	if err != nil {
+		return err
+	}
+	if err := h.store.CreateCategory(c.Request().Context(), cat); err != nil {
 		return err
 	}
 	return c.Redirect(http.StatusSeeOther, anchorCategories())
+}
+
+// QuickCreateCategory 供首页右键菜单添加分类使用，返回 JSON 而非重定向。
+func (h *AdminHandler) QuickCreateCategory(c *echo.Context) error {
+	cat, err := h.buildCategoryFromForm(c, nil)
+	if err != nil {
+		return quickFormError(c, err)
+	}
+	if err := h.store.CreateCategory(c.Request().Context(), cat); err != nil {
+		c.Logger().Error("快捷新增分类失败", "error", err)
+		return quickJSONError(c, http.StatusInternalServerError, "保存失败，请稍后重试")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"ok": true, "id": cat.ID, "name": cat.Name})
 }
 
 func (h *AdminHandler) UpdateCategory(c *echo.Context) error {
@@ -186,20 +220,11 @@ func (h *AdminHandler) UpdateCategory(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusNotFound, "分类不存在")
 	}
 
-	name, _ := echo.FormValueOr[string](c, "name", "")
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "分类名称不能为空")
+	updated, err := h.buildCategoryFromForm(c, cat)
+	if err != nil {
+		return err
 	}
-
-	icon, _ := echo.FormValueOr[string](c, "icon", "")
-	sortOrder, _ := echo.FormValueOr[int](c, "sort_order", cat.SortOrder)
-
-	cat.Name = name
-	cat.Icon = strings.TrimSpace(icon)
-	cat.SortOrder = sortOrder
-
-	if err := h.store.UpdateCategory(ctx, cat); err != nil {
+	if err := h.store.UpdateCategory(ctx, updated); err != nil {
 		return err
 	}
 	return c.Redirect(http.StatusSeeOther, anchorCategories())
@@ -218,42 +243,81 @@ func (h *AdminHandler) DeleteCategory(c *echo.Context) error {
 
 // ---------- 网址 ----------
 
-func (h *AdminHandler) CreateLink(c *echo.Context) error {
+// buildLinkFromForm 从表单构造网址对象；fallback 非空时为编辑模式。
+// 后台表单与首页右键弹窗共用同一套校验与 URL 规范化。
+func (h *AdminHandler) buildLinkFromForm(c *echo.Context, fallback *model.Link) (*model.Link, error) {
 	title, _ := echo.FormValueOr[string](c, "title", "")
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "网址名称不能为空")
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "网址名称不能为空")
 	}
 
 	rawURL, _ := echo.FormValueOr[string](c, "url", "")
 	rawURL = normalizeURL(rawURL)
 	if rawURL == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "网址不能为空")
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "网址不能为空")
 	}
 
-	catID, _ := echo.FormValueOr[int64](c, "category_id", 0)
+	var defaultCatID int64
+	if fallback != nil {
+		defaultCatID = fallback.CategoryID
+	}
+	catID, _ := echo.FormValueOr[int64](c, "category_id", defaultCatID)
 	if catID <= 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "请选择所属分类")
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "请选择所属分类")
 	}
 
 	icon, _ := echo.FormValueOr[string](c, "icon", "")
 	desc, _ := echo.FormValueOr[string](c, "description", "")
-	sortOrder, ok := formInt(c, "sort_order")
-	if !ok || sortOrder == 0 {
-		sortOrder = h.nextLinkSort(c, catID)
-	}
 
-	if err := h.store.CreateLink(c.Request().Context(), &model.Link{
+	link := &model.Link{
 		CategoryID:  catID,
 		Title:       title,
 		URL:         rawURL,
 		Icon:        strings.TrimSpace(icon),
 		Description: strings.TrimSpace(desc),
-		SortOrder:   sortOrder,
-	}); err != nil {
+	}
+
+	if fallback != nil {
+		link.ID = fallback.ID
+		// 编辑时未提交排序号则沿用原值；显式提交 0 表示放到最前。
+		link.SortOrder = fallback.SortOrder
+		if v, err := echo.FormValueOr[int](c, "sort_order", fallback.SortOrder); err == nil {
+			link.SortOrder = v
+		}
+		return link, nil
+	}
+
+	sortOrder, ok := formInt(c, "sort_order")
+	if !ok || sortOrder == 0 {
+		sortOrder = h.nextLinkSort(c, catID)
+	}
+	link.SortOrder = sortOrder
+	return link, nil
+}
+
+func (h *AdminHandler) CreateLink(c *echo.Context) error {
+	link, err := h.buildLinkFromForm(c, nil)
+	if err != nil {
+		return err
+	}
+	if err := h.store.CreateLink(c.Request().Context(), link); err != nil {
 		return err
 	}
 	return c.Redirect(http.StatusSeeOther, anchorLinks())
+}
+
+// QuickCreateLink 供首页右键菜单添加网址使用，返回 JSON 而非重定向。
+func (h *AdminHandler) QuickCreateLink(c *echo.Context) error {
+	link, err := h.buildLinkFromForm(c, nil)
+	if err != nil {
+		return quickFormError(c, err)
+	}
+	if err := h.store.CreateLink(c.Request().Context(), link); err != nil {
+		c.Logger().Error("快捷新增网址失败", "error", err)
+		return quickJSONError(c, http.StatusInternalServerError, "保存失败，请稍后重试")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"ok": true, "id": link.ID, "title": link.Title})
 }
 
 func (h *AdminHandler) UpdateLink(c *echo.Context) error {
@@ -271,38 +335,42 @@ func (h *AdminHandler) UpdateLink(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusNotFound, "网址不存在")
 	}
 
-	title, _ := echo.FormValueOr[string](c, "title", "")
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "网址名称不能为空")
+	updated, err := h.buildLinkFromForm(c, link)
+	if err != nil {
+		return err
 	}
-
-	rawURL, _ := echo.FormValueOr[string](c, "url", "")
-	rawURL = normalizeURL(rawURL)
-	if rawURL == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "网址不能为空")
-	}
-
-	catID, _ := echo.FormValueOr[int64](c, "category_id", link.CategoryID)
-	if catID <= 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "请选择所属分类")
-	}
-
-	icon, _ := echo.FormValueOr[string](c, "icon", "")
-	desc, _ := echo.FormValueOr[string](c, "description", "")
-	sortOrder, _ := echo.FormValueOr[int](c, "sort_order", link.SortOrder)
-
-	link.CategoryID = catID
-	link.Title = title
-	link.URL = rawURL
-	link.Icon = strings.TrimSpace(icon)
-	link.Description = strings.TrimSpace(desc)
-	link.SortOrder = sortOrder
-
-	if err := h.store.UpdateLink(ctx, link); err != nil {
+	if err := h.store.UpdateLink(ctx, updated); err != nil {
 		return err
 	}
 	return c.Redirect(http.StatusSeeOther, anchorLinks())
+}
+
+// QuickUpdateLink 供首页右键菜单修改网址使用，返回 JSON 而非重定向。
+func (h *AdminHandler) QuickUpdateLink(c *echo.Context) error {
+	id, err := echo.PathParamOr[int64](c, "id", 0)
+	if err != nil || id <= 0 {
+		return quickJSONError(c, http.StatusBadRequest, "无效的网址 ID")
+	}
+
+	ctx := c.Request().Context()
+	link, err := h.store.GetLink(ctx, id)
+	if err != nil {
+		c.Logger().Error("快捷修改网址读取失败", "error", err)
+		return quickJSONError(c, http.StatusInternalServerError, "读取失败，请稍后重试")
+	}
+	if link == nil {
+		return quickJSONError(c, http.StatusNotFound, "网址不存在")
+	}
+
+	updated, err := h.buildLinkFromForm(c, link)
+	if err != nil {
+		return quickFormError(c, err)
+	}
+	if err := h.store.UpdateLink(ctx, updated); err != nil {
+		c.Logger().Error("快捷修改网址失败", "error", err)
+		return quickJSONError(c, http.StatusInternalServerError, "保存失败，请稍后重试")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"ok": true, "id": updated.ID, "title": updated.Title})
 }
 
 func (h *AdminHandler) DeleteLink(c *echo.Context) error {
@@ -400,4 +468,24 @@ func normalizeURL(raw string) string {
 		return ""
 	}
 	return u
+}
+
+// quickJSONError 返回首页右键弹窗使用的 JSON 错误响应。
+func quickJSONError(c *echo.Context, code int, message string) error {
+	return c.JSON(code, map[string]any{"ok": false, "message": message})
+}
+
+// quickFormError 把表单校验错误转成 JSON，保留中文提示与状态码。
+func quickFormError(c *echo.Context, err error) error {
+	code := http.StatusBadRequest
+	message := "操作失败，请重试"
+	if he, ok := err.(*echo.HTTPError); ok {
+		if he.Code != 0 {
+			code = he.Code
+		}
+		if he.Message != "" {
+			message = he.Message
+		}
+	}
+	return quickJSONError(c, code, message)
 }

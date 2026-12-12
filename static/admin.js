@@ -227,6 +227,34 @@
     switchTab(window.location.hash.replace('#', '') || DEFAULT_TAB);
   }
 
+  /* 弹窗表单快照：打开时记录，关闭时比较，避免填了一半被误关 */
+  function serializeDialogForm(d) {
+    var form = d && d.querySelector('form');
+    if (!form) return '';
+    var parts = [];
+    for (var i = 0; i < form.elements.length; i++) {
+      var el = form.elements[i];
+      if (!el.name || el.disabled) continue;
+      if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) continue;
+      parts.push(encodeURIComponent(el.name) + '=' + encodeURIComponent(el.value));
+    }
+    return parts.join('&');
+  }
+
+  function snapshotDialogForm(d) {
+    if (!d) return;
+    d.setAttribute('data-initial-form', serializeDialogForm(d));
+  }
+
+  function dialogFormDirty(d) {
+    if (!d) return false;
+    return serializeDialogForm(d) !== (d.getAttribute('data-initial-form') || '');
+  }
+
+  function confirmDiscardForm() {
+    return window.confirm('已填写的内容尚未保存，确定关闭吗？');
+  }
+
   function openDialog(id) {
     var d = byId(id);
     if (!d) return;
@@ -234,11 +262,13 @@
     d.scrollTop = 0;
     if (typeof d.showModal === 'function') d.showModal();
     else d.setAttribute('open', '');
+    snapshotDialogForm(d);
   }
 
-  function closeDialog(id) {
+  function closeDialog(id, force) {
     var d = byId(id);
     if (!d) return;
+    if (!force && dialogFormDirty(d) && !confirmDiscardForm()) return;
     if (typeof d.close === 'function') d.close();
     else d.removeAttribute('open');
   }
@@ -251,12 +281,12 @@
     })(closers[i]);
   }
 
-  /* 点击遮罩关闭 */
+  /* 点击遮罩不再关闭；Esc 关闭前先确认未保存内容 */
   var dialogs = document.querySelectorAll('dialog.dialog');
   for (var j = 0; j < dialogs.length; j++) {
     (function (d) {
-      d.addEventListener('click', function (e) {
-        if (e.target === d) closeDialog(d.id);
+      d.addEventListener('cancel', function (e) {
+        if (dialogFormDirty(d) && !confirmDiscardForm()) e.preventDefault();
       });
     })(dialogs[j]);
   }

@@ -4,6 +4,9 @@
 {{ end }}
 {{ template "header.html" . }}
 
+<input type="hidden" id="quick-csrf" value="{{ .CSRFToken }}">
+<input type="hidden" id="quick-can-edit" value="{{ if .CanQuickAdd }}1{{ else }}0{{ end }}">
+
 <main class="page wrap">
   {{ if .Categories }}
     <!-- 侧边栏模式的分类导航（默认隐藏） -->
@@ -25,7 +28,7 @@
 
     <div class="category-content" id="category-content">
     {{ range $i, $c := .Categories }}
-    <section class="category" data-category data-cat-index="{{ $i }}" id="cat-{{ $i }}">
+    <section class="category" data-category data-cat-index="{{ $i }}" data-category-id="{{ $c.ID }}" id="cat-{{ $i }}">
       <h2 class="category-title">
         {{ if $.Display.ShowCatIcon }}
           {{ if eq $c.IconKind "text" }}
@@ -44,6 +47,8 @@
       <div class="links">
         {{ range $c.Links }}
         <a class="link-item" href="{{ .URL }}" target="_blank" rel="noopener noreferrer"
+           data-link-id="{{ .ID }}" data-category-id="{{ .CategoryID }}"
+           data-icon="{{ .Icon }}" data-sort-order="{{ .SortOrder }}"
            data-title="{{ .Title }}" data-desc="{{ .Description }}" data-url="{{ .URL }}">
           <span class="link-card">
             {{ if $.Display.ShowLinkIcon }}
@@ -103,5 +108,82 @@
 <footer class="site-footer">
   <span>共 {{ .TotalLinks }} 个网址</span>
 </footer>
+
+<!-- 自定义右键菜单 -->
+<div class="ctx-menu" id="quick-menu" role="menu" hidden></div>
+
+{{ if .CanQuickAdd }}
+<!-- 首页右键：添加/修改网址 -->
+<dialog class="quick-dialog" id="quick-link-dialog" aria-labelledby="quick-link-title">
+  <form id="quick-link-form" novalidate>
+    <input type="hidden" name="_csrf" value="{{ .CSRFToken }}">
+    <input type="hidden" name="id" id="quick-link-id" value="">
+    <h3 class="quick-dialog-title" id="quick-link-title">添加网址</h3>
+
+    <label class="quick-field">
+      <span>所属分类 <b class="req">*</b></span>
+      <select name="category_id" id="quick-link-cat" required>
+        <option value="">请选择</option>
+        {{ range .AllCategories }}<option value="{{ .ID }}">{{ .Name }}</option>{{ end }}
+      </select>
+    </label>
+
+    <label class="quick-field">
+      <span>名称 <b class="req">*</b></span>
+      <input type="text" name="title" id="quick-link-title-input" required maxlength="128" placeholder="例如：GitHub">
+    </label>
+
+    <label class="quick-field">
+      <span>网址 <b class="req">*</b></span>
+      <input type="text" name="url" id="quick-link-url" required maxlength="2048" placeholder="github.com 或 https://github.com">
+    </label>
+
+    <label class="quick-field">
+      <span>图标 <em class="field-hint">（Emoji / 图片地址 / FontAwesome / 留空自动取 favicon）</em></span>
+      <input type="text" name="icon" id="quick-link-icon" maxlength="256" placeholder="如 🚀、https://…/a.png、fa-brands fa-github">
+    </label>
+
+    <label class="quick-field">
+      <span>描述</span>
+      <input type="text" name="description" id="quick-link-desc" maxlength="256" placeholder="可选，显示在名称下方">
+    </label>
+
+    <label class="quick-field">
+      <span>排序号</span>
+      <input type="number" name="sort_order" id="quick-link-sort" placeholder="留空自动排到末尾">
+    </label>
+
+    <p class="quick-hint" id="quick-link-hint" hidden>还没有分类，请先添加分类</p>
+    <p class="quick-form-error" id="quick-link-error" hidden></p>
+
+    <div class="quick-dialog-actions">
+      <button type="button" class="btn-ghost" data-quick-close>取消</button>
+      <button type="submit" class="btn-primary" id="quick-link-submit">添加</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 首页右键：添加分类 -->
+<dialog class="quick-dialog" id="quick-category-dialog" aria-labelledby="quick-category-title">
+  <form id="quick-category-form" novalidate>
+    <input type="hidden" name="_csrf" value="{{ .CSRFToken }}">
+    <h3 class="quick-dialog-title" id="quick-category-title">添加分类</h3>
+
+    <label class="quick-field">
+      <span>分类名称 <b class="req">*</b></span>
+      <input type="text" name="name" id="quick-category-name" required maxlength="128" placeholder="例如：常用工具">
+    </label>
+
+    <p class="quick-form-error" id="quick-category-error" hidden></p>
+
+    <div class="quick-dialog-actions">
+      <button type="button" class="btn-ghost" data-quick-close>取消</button>
+      <button type="submit" class="btn-primary" id="quick-category-submit">添加</button>
+    </div>
+  </form>
+</dialog>
+{{ end }}
+
+<div class="quick-toast" id="quick-toast" role="status" hidden></div>
 
 {{ template "footer.html" . }}
