@@ -25,3 +25,6 @@ srdaohang-image.zip
 # 飞牛 fnOS 专用打包目录（本地使用，不随 GitHub 源码发布）
 /packaging/fnos/
 
+# 本地开发工具（图标目录生成器与中文词表，仅在升级 Font Awesome 时使用）
+/tools/
+

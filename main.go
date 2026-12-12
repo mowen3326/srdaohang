@@ -131,6 +131,7 @@ func main() {
 	admin.Use(auth.RequireAuth())
 	admin.Use(auth.RequireCSRF())
 	admin.GET("", adminH.Dashboard)
+	admin.GET("/icons", adminH.IconsPage)
 	admin.POST("/categories", adminH.CreateCategory)
 	admin.POST("/categories/quick", adminH.QuickCreateCategory)
 	admin.POST("/categories/:id", adminH.UpdateCategory)
@@ -308,8 +309,8 @@ func securityHeaders(next echo.HandlerFunc) echo.HandlerFunc {
 func staticAssetVersion(fsys fs.FS) string {
 	h := sha256.New()
 	for _, name := range []string{
-		"theme.css", "admin.css", "app.js", "admin.js",
-		"fontawesome/css/all.min.css",
+		"theme.css", "admin.css", "app.js", "admin.js", "icons.js",
+		"fontawesome/css/all.min.css", "icon-catalog.json",
 	} {
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil {

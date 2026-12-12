@@ -1003,6 +1003,28 @@ body.layout-sidebar .category-content .category.active { display: block; }
 }
 .quick-toast[hidden] { display: none; }
 
+/* ---------- 图标库入口（后台弹窗与前台快捷添加共用） ---------- */
+.icon-lib-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 15px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.icon-lib-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.icon-lib-link:hover { color: var(--accent-2); border-bottom-color: currentColor; }
+.icon-lib-link i { font-size: 11px; }
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 640px) {
   .wrap { padding-inline: 14px; }

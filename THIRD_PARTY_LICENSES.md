@@ -24,7 +24,7 @@
 
 涉及文件：
 
-- Font Awesome：`static/fontawesome/css/all.min.css`（MIT）、`static/fontawesome/webfonts/fa-solid-900.woff2`、`fa-regular-400.woff2`、`fa-brands-400.woff2`、`fa-v4compatibility.woff2`（SIL OFL 1.1）。
+- Font Awesome：`static/fontawesome/css/all.min.css`（MIT）、`static/fontawesome/webfonts/fa-solid-900.woff2`、`fa-regular-400.woff2`、`fa-brands-400.woff2`、`fa-v4compatibility.woff2`（SIL OFL 1.1）。`static/icon-catalog.json` 是图标名称、别名与检索词的衍生数据，随图标按 CC BY 4.0 使用。
 - SQLite 源码随 `modernc.org/sqlite` 分发，其公有领域声明原文见本节末。
 - 表中 BSD-3-Clause 组件第 3 条名称限制的原文措辞略有差异：modernc 系列为 “Neither the names of the authors”，bigfft 为 “Neither the name of Google Inc.”，x/sys、x/time 与 Go 标准库为 “Neither the name of Google LLC”。
 

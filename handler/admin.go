@@ -49,6 +49,26 @@ func NewAdmin(s store.Store) *AdminHandler {
 // 后台列表每页条数。
 const pageSize = 20
 
+// IconsPage 后台图标库页面：展示 Font Awesome Free 全量图标并支持复制 class。
+//
+// 目录数据由 static/icon-catalog.json 静态提供（由 tools/genicons 生成），
+// 页面本身只需要登录态与侧栏统计，不额外查询图标数据。
+func (h *AdminHandler) IconsPage(c *echo.Context) error {
+	ctx := c.Request().Context()
+	catCount, linkCount, err := h.store.Count(ctx)
+	if err != nil {
+		return err
+	}
+	return c.Render(http.StatusOK, "admin_icons.html", map[string]any{
+		"Title":     "图标库",
+		"IsAdmin":   true,
+		"CatCount":  catCount,
+		"LinkCount": linkCount,
+		"ActiveTab": "icons",
+		"IconsPage": true,
+	})
+}
+
 // Dashboard 后台主页，同时提供分类与链接列表（分页）。
 func (h *AdminHandler) Dashboard(c *echo.Context) error {
 	ctx := c.Request().Context()

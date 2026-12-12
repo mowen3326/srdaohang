@@ -6,6 +6,7 @@
 
 - **分类 + 网址**：分类可排序，网址支持标题、描述、图标、排序与批量删除
 - **三种图标**：Emoji（`🛠️`）、图片地址（`https://…/a.png`）、Font Awesome 类名（`fa-solid fa-house`）
+- **图标库**：后台内置 Font Awesome Free 全量图标页（1992 个），支持中英文搜索、按风格筛选、一键复制 class；分类与网址弹窗里的图标输入框旁可直接打开
 - **三种展示模式**：大图标、图标列表、文字列表三种布局，每行显示 1–12 个网址或自适应铺满，默认主题可选浅色 / 暗色 / 跟随系统
 - **显示开关**：网址链接文字、网址图标、分类图标可分别控制显示或隐藏
 - **分类筛选**：前台按分类快速过滤
@@ -121,6 +122,16 @@ view/                模板渲染器
 static/              自有 CSS/JS 与 Font Awesome Free
 build.ps1            四平台交叉编译与打包
 ```
+
+### 图标库目录
+
+后台图标库读取 `static/icon-catalog.json`（已随源码提交）。该文件由 Font Awesome 官方 `metadata/icon-families.json` 生成，生成器属于本地开发工具，放在 `tools/` 下且已加入 `.gitignore`，不随源码发布；只在升级 Font Awesome 时使用：
+
+```bash
+go run ./tools/genicons -metadata /path/to/fontawesome-free/metadata/icon-families.json
+```
+
+中文别名表（`tools/zh-terms.json`、`tools/icon-zh.json`）同样只在本地保留；生成器会校验每个 class 是否真实存在于 `static/fontawesome/css/all.min.css`，校验失败直接退出。
 
 ## 许可
 

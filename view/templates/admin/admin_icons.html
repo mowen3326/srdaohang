@@ -1,0 +1,52 @@
+{{ template "head.html" . }}
+{{ template "admin_nav.html" . }}
+
+<div class="admin-layout">
+  {{ template "admin_sidebar.html" . }}
+  <main class="admin-main">
+    <section class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>图标库</h2>
+          <span class="icon-version" id="icon-version">Font Awesome Free</span>
+        </div>
+
+        <div class="icon-toolbar">
+          <div class="icon-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="search" id="icon-search" placeholder="搜索图标名称或中文，例如 house、首页、购物车" autocomplete="off" spellcheck="false" aria-label="搜索图标">
+            <button type="button" class="icon-search-clear" id="icon-search-clear" aria-label="清空搜索" hidden>
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="icon-styles" role="group" aria-label="按风格筛选">
+            <button type="button" class="icon-style-btn active" data-style="all">全部</button>
+            <button type="button" class="icon-style-btn" data-style="solid">实心</button>
+            <button type="button" class="icon-style-btn" data-style="regular">常规</button>
+            <button type="button" class="icon-style-btn" data-style="brands">品牌</button>
+          </div>
+        </div>
+
+        <p class="icon-status" id="icon-status" role="status">正在加载图标目录…</p>
+        <div class="icon-grid" id="icon-grid" data-src="{{ .Base }}/static/icon-catalog.json?v={{ assetver }}" aria-busy="true"></div>
+
+        <div class="icon-more-wrap">
+          <button type="button" class="btn-ghost" id="icon-more" hidden>加载更多</button>
+          <p class="icon-empty" id="icon-empty" hidden>没有匹配的图标，换个关键词试试。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog class="dialog icon-dialog" id="icon-dialog" aria-labelledby="icon-dialog-title">
+  <h3 class="dialog-title" id="icon-dialog-title">图标</h3>
+  <p class="icon-dialog-sub" id="icon-dialog-sub"></p>
+  <div class="icon-variants" id="icon-variants"></div>
+  <p class="icon-dialog-status" id="icon-toast" role="status" hidden></p>
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost" data-close="icon-dialog">关闭</button>
+  </div>
+</dialog>
+
+{{ template "footer.html" . }}
