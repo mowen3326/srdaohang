@@ -250,7 +250,7 @@ func (h *AdminHandler) buildCategoryFromForm(c *echo.Context, fallback *model.Ca
 	cat := &model.Category{
 		ParentID: parentID,
 		Name:     name,
-		Icon:     strings.TrimSpace(icon),
+		Icon:     model.NormalizeIcon(icon),
 	}
 
 	if fallback != nil {
@@ -373,7 +373,7 @@ func (h *AdminHandler) buildLinkFromForm(c *echo.Context, fallback *model.Link) 
 		CategoryID:  catID,
 		Title:       title,
 		URL:         rawURL,
-		Icon:        strings.TrimSpace(icon),
+		Icon:        model.NormalizeIcon(icon),
 		Description: strings.TrimSpace(desc),
 	}
 

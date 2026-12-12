@@ -406,6 +406,21 @@
 .cat-name { font-weight: 500; }
 .cat-level-0 .cat-name { font-weight: 700; }
 
+/* 列表标题前的自定义图标：固定 16px 盒子，只做水平占位，不影响行高 */
+.row-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.cell-title > .row-icon { margin-right: 6px; }
+.row-icon-img { width: 16px; height: 16px; object-fit: contain; border-radius: 3px; }
+.row-icon-text { font-size: 14px; line-height: 1; }
+.row-icon-fa { font-size: 14px; line-height: 1; color: var(--accent); }
+
 .inline-form { display: inline; }
 
 .btn-mini {

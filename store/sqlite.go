@@ -113,6 +113,7 @@ func (s *SQLite) ListCategories(ctx context.Context) ([]model.Category, error) {
 		if err := rows.Scan(&c.ID, &c.ParentID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
 			return nil, err
 		}
+		c.Icon = model.NormalizeIcon(c.Icon)
 		list = append(list, c)
 	}
 	return list, rows.Err()
@@ -157,6 +158,7 @@ func (s *SQLite) ListCategoriesPaged(ctx context.Context, keyword string, page, 
 		if err := rows.Scan(&c.ID, &c.ParentID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
 			return nil, 0, err
 		}
+		c.Icon = model.NormalizeIcon(c.Icon)
 		list = append(list, c)
 	}
 	return list, total, rows.Err()
@@ -173,6 +175,7 @@ func (s *SQLite) GetCategory(ctx context.Context, id int64) (*model.Category, er
 	if err != nil {
 		return nil, err
 	}
+	c.Icon = model.NormalizeIcon(c.Icon)
 	return &c, nil
 }
 
@@ -268,6 +271,7 @@ func (s *SQLite) ListLinks(ctx context.Context) ([]model.Link, error) {
 			&l.Description, &l.SortOrder, &l.CreatedAt); err != nil {
 			return nil, err
 		}
+		l.Icon = model.NormalizeIcon(l.Icon)
 		list = append(list, l)
 	}
 	return list, rows.Err()
@@ -322,6 +326,7 @@ func (s *SQLite) ListLinksPaged(ctx context.Context, keyword string, categoryID 
 			&l.Description, &l.SortOrder, &l.CreatedAt); err != nil {
 			return nil, 0, err
 		}
+		l.Icon = model.NormalizeIcon(l.Icon)
 		list = append(list, l)
 	}
 	return list, total, rows.Err()
@@ -340,6 +345,7 @@ func (s *SQLite) GetLink(ctx context.Context, id int64) (*model.Link, error) {
 	if err != nil {
 		return nil, err
 	}
+	l.Icon = model.NormalizeIcon(l.Icon)
 	return &l, nil
 }
 

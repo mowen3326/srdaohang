@@ -199,6 +199,19 @@ const (
 	IconKindFA   = "fa"   // Font Awesome 图标（class 名，如 fa-solid fa-house）
 )
 
+// NormalizeIcon 修正图标值里被 URL 编码的空格。
+//
+// 历史版本把图标值放进 data-icon 属性时，html/template 会把 icon 当成 URL 属性，
+// 把 "fa-solid fa-house" 输出成 "fa-solid%20fa-house"；用户再次编辑保存后就会
+// 把这个错误值写进数据库。这里只还原 Font Awesome class，图片地址里的 %20 不动。
+func NormalizeIcon(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "fa-") && strings.Contains(s, "%20") {
+		s = strings.ReplaceAll(s, "%20", " ")
+	}
+	return strings.TrimSpace(s)
+}
+
 // iconKind 判断图标字段的类型：
 //   - 留空 → auto
 //   - http(s):// 或 / 开头 → url（图片地址）

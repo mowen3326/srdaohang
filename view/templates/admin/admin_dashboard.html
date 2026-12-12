@@ -51,7 +51,7 @@
             </thead>
             <tbody>
             {{ range .Categories }}
-              <tr data-id="{{ .ID }}" data-parent-id="{{ .ParentID }}" data-depth="{{ .Depth }}" data-has-children="{{ if .HasChildren }}1{{ else }}0{{ end }}" data-name="{{ .Name }}" data-icon="{{ .Icon }}" data-sort="{{ .SortOrder }}" data-descendants="{{ range .DescendantIDs }}{{ . }},{{ end }}" data-total-links="{{ .TotalLinkCount }}">
+              <tr data-id="{{ .ID }}" data-parent-id="{{ .ParentID }}" data-depth="{{ .Depth }}" data-has-children="{{ if .HasChildren }}1{{ else }}0{{ end }}" data-name="{{ .Name }}" data-ico="{{ .Icon }}" data-sort="{{ .SortOrder }}" data-descendants="{{ range .DescendantIDs }}{{ . }},{{ end }}" data-total-links="{{ .TotalLinkCount }}">
                 <td class="dim" data-label="排序">{{ .SortOrder }}</td>
                 <td class="strong cell-title" data-label="名称">
                   <span class="cat-node cat-level-{{ .Depth }}" style="--depth:{{ .Depth }}" title="{{ .Path }}">
@@ -60,6 +60,7 @@
                     {{ else }}
                     <span class="cat-toggle-placeholder" aria-hidden="true"></span>
                     {{ end }}
+                    {{ if ne .IconKind "auto" }}<span class="row-icon">{{ template "row_icon.html" . }}</span>{{ end }}
                     <span class="cat-name">{{ .Name }}</span>
                   </span>
                 </td>
@@ -127,10 +128,10 @@
             <tbody>
             {{ range .Links }}
               <tr data-id="{{ .ID }}" data-title="{{ .Title }}" data-url="{{ .URL }}"
-                  data-icon="{{ .Icon }}" data-desc="{{ .Description }}"
+                  data-ico="{{ .Icon }}" data-desc="{{ .Description }}"
                   data-cat="{{ .CategoryID }}" data-sort="{{ .SortOrder }}">
                 <td class="link-check-cell"><input type="checkbox" class="link-check" value="{{ .ID }}" aria-label="选择 {{ .Title }}"></td>
-                <td class="strong cell-title" data-label="名称">{{ .Title }}</td>
+                <td class="strong cell-title" data-label="名称">{{ if ne .IconKind "auto" }}<span class="row-icon">{{ template "row_icon.html" . }}</span>{{ end }}{{ .Title }}</td>
                 <td class="ellipsis" data-label="网址"><a href="{{ .URL }}" target="_blank" rel="noopener noreferrer">{{ .URL }}</a></td>
                 <td class="dim" data-label="分类">
                   {{ $cid := .CategoryID }}

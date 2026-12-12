@@ -52,7 +52,7 @@
         {{ range $c.Links }}
         <a class="link-item" href="{{ .URL }}" target="_blank" rel="noopener noreferrer"
            data-link-id="{{ .ID }}" data-category-id="{{ .CategoryID }}"
-           data-icon="{{ .Icon }}" data-sort-order="{{ .SortOrder }}"
+           data-ico="{{ .Icon }}" data-sort-order="{{ .SortOrder }}"
            data-title="{{ .Title }}" data-desc="{{ .Description }}" data-url="{{ .URL }}">
           <span class="link-card">
             {{ if $.Display.ShowLinkIcon }}

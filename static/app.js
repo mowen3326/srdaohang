@@ -675,7 +675,7 @@
           title: linkEl.getAttribute('data-title') || '',
           url: linkEl.getAttribute('data-url') || '',
           desc: linkEl.getAttribute('data-desc') || '',
-          icon: linkEl.getAttribute('data-icon') || '',
+          icon: linkEl.getAttribute('data-ico') || '',
           categoryId: linkEl.getAttribute('data-category-id') || '',
           sort: linkEl.getAttribute('data-sort-order') || ''
         } : null,

@@ -1,0 +1,7 @@
+{{ if eq .IconKind "text" -}}
+<span class="row-icon-text">{{ .IconText }}</span>
+{{- else if eq .IconKind "url" -}}
+<img class="row-icon-img" src="{{ .IconSrc }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+{{- else if eq .IconKind "fa" -}}
+<i class="row-icon-fa {{ .IconFA }}" aria-hidden="true"></i>
+{{- end -}}

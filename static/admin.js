@@ -333,7 +333,7 @@
         byId('cat-form').action = ADMIN_BASE + '/categories/' + id;
         byId('cat-dialog-title').textContent = '编辑分类';
         byId('cat-name').value = row.getAttribute('data-name') || '';
-        byId('cat-icon').value = row.getAttribute('data-icon') || '';
+        byId('cat-icon').value = row.getAttribute('data-ico') || '';
         byId('cat-sort').value = row.getAttribute('data-sort') || '';
         setCatParentOptionsDisabled([id].concat(descendants));
         var parent = byId('cat-parent');
@@ -451,7 +451,7 @@
         byId('link-cat').value = row.getAttribute('data-cat') || '';
         byId('link-title').value = row.getAttribute('data-title') || '';
         byId('link-url').value = row.getAttribute('data-url') || '';
-        byId('link-icon').value = row.getAttribute('data-icon') || '';
+        byId('link-icon').value = row.getAttribute('data-ico') || '';
         byId('link-desc').value = row.getAttribute('data-desc') || '';
         byId('link-sort').value = row.getAttribute('data-sort') || '';
         openDialog('link-dialog');
