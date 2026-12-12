@@ -126,7 +126,7 @@ code {
 .header-inner { display: flex; align-items: center; gap: 16px; height: 62px; position: relative; }
 
 /* 前台：网站名称水平居中，logo 与右侧按钮位置不变 */
-.header-inner > .brand-text {
+.header-inner .brand-text {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -135,6 +135,12 @@ code {
   font-size: 20px;
   font-weight: 800;
 }
+
+/* logo 与站点名成组；桌面端站点名仍绝对居中，组内只占 logo 的宽度 */
+.brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* 手机端汉堡按钮：桌面隐藏 */
+.icon-btn.menu-btn { display: none; }
 
 /* 右侧操作区：搜索框（展开时）+ 搜索按钮 + 设置按钮 */
 .header-actions {
@@ -244,6 +250,11 @@ code {
   content: "";
   width: 3px; height: 15px; border-radius: 2px;
   background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  /* 按层级换色：一级蓝紫，往下依次青、绿、黄绿、橙、粉，层级一眼可分。
+     --depth 由分类节点内联，负数/大数值在 hsl 里会自动绕回色环。 */
+  background: linear-gradient(180deg,
+    hsl(calc(250 - var(--depth, 0) * 55) 78% 56%),
+    hsl(calc(285 - var(--depth, 0) * 55) 78% 56%));
 }
 .category-emoji { font-size: 16px; line-height: 1; }
 .category-icon-img {
@@ -379,6 +390,9 @@ code {
   font-size: 18px;
 }
 
+/* favicon 延迟加载期间只占位、不显示空方块 */
+.link-icon-deferred { visibility: hidden; }
+
 /* favicon 加载失败时的首字母色块 */
 .link-icon-fallback {
   color: #fff;
@@ -467,6 +481,14 @@ code {
   #layout-toggle-btn { display: none; }
 }
 
+/* ---------- 分类层级缩进（默认模式与侧栏模式共用） ---------- */
+.category {
+  margin-left: calc(var(--depth, 0) * 14px);
+}
+.category.has-children > .category-title .category-name {
+  font-weight: 700;
+}
+
 /* ---------- 侧边栏列表模式 ---------- */
 .category-sidebar {
   flex-shrink: 0;
@@ -494,7 +516,7 @@ body.layout-sidebar .cat-nav-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 9px 34px 9px 12px;
   border-radius: 9px;
   color: var(--text-dim);
   font-size: 13.5px;
@@ -520,12 +542,65 @@ body.layout-sidebar .cat-nav-item.active {
 }
 .cat-nav-item.active .cat-nav-count { background: rgba(255,255,255,.25); color: #fff; }
 
+/* 分类导航折叠：与后台分类树一致的箭头开关 */
+.cat-nav-tools {
+  display: flex; align-items: center; gap: 2px;
+  padding: 0 4px 6px;
+}
+.cat-nav-tool {
+  padding: 3px 7px;
+  border: none; border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px; font-family: inherit;
+  cursor: pointer;
+}
+.cat-nav-tool:hover { background: var(--surface-hover); color: var(--accent); }
+
+/* 分类行：折叠箭头是行尾的独立按钮，名称左对齐，缩进只由层级决定 */
+.cat-nav-row {
+  position: relative;
+  margin-left: calc(var(--depth, 0) * 12px);
+}
+.cat-nav-row[hidden] { display: none !important; }
+
+.cat-nav-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0 9px 9px 0;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color .15s, background .15s;
+}
+.cat-nav-toggle:hover { color: var(--accent); background: var(--surface-hover); }
+.cat-nav-caret {
+  width: 0; height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
+  transform: rotate(90deg);
+  transition: transform .15s;
+}
+.cat-nav-toggle[aria-expanded="false"] .cat-nav-caret { transform: rotate(0deg); }
+/* 选中行：箭头跟随文字一起变白 */
+.cat-nav-row.active .cat-nav-toggle { color: #fff; }
+.cat-nav-row.active .cat-nav-toggle:hover { background: rgba(255, 255, 255, .18); }
+
 /* 侧边栏模式：默认分类列表里的分类区块只显示选中的 */
 body.layout-sidebar .category-content .category { display: none; }
 body.layout-sidebar .category-content .category.active { display: block; }
 
 @media (max-width: 640px) {
-  body.layout-sidebar .page { flex-direction: column; gap: 12px; }
+  body.layout-sidebar .page { flex-direction: column; gap: 12px; align-items: stretch; }
   body.layout-sidebar .category-sidebar {
     position: static;
     width: 100%;
@@ -537,6 +612,68 @@ body.layout-sidebar .category-content .category.active { display: block; }
     padding-bottom: 4px;
   }
   body.layout-sidebar .cat-nav-item { white-space: nowrap; }
+}
+
+/* ---------- 手机端分类抽屉（顶栏汉堡按钮打开） ---------- */
+.cat-drawer, .cat-drawer-mask { display: none; }
+
+@keyframes cat-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@media (max-width: 640px) {
+  .cat-drawer-mask {
+    position: fixed; inset: 0;
+    z-index: 79;
+    background: rgba(0, 0, 0, .42);
+  }
+  .cat-drawer {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 80;
+    width: 78vw; max-width: 300px;
+    padding: 12px 12px 24px;
+    background: var(--surface-solid);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cat-drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 4px 12px;
+  }
+  .cat-drawer-title { font-size: 14px; font-weight: 700; color: var(--text-dim); }
+  .cat-drawer .cat-nav { display: flex; flex-direction: column; gap: 2px; }
+  .cat-drawer .cat-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 34px 10px 12px;
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 14px;
+    text-decoration: none;
+    transition: background .15s, color .15s;
+  }
+  .cat-drawer .cat-nav-item:hover { background: var(--surface-hover); }
+  .cat-drawer .cat-nav-item.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-weight: 600;
+  }
+
+  body.drawer-open .cat-drawer { display: block; animation: cat-drawer-in .2s ease; }
+  body.drawer-open .cat-drawer-mask { display: block; }
+  body.drawer-open { overflow: hidden; }
+
+  /* 手机端统一用抽屉选分类，隐藏内联侧栏 */
+  body.layout-sidebar .category-sidebar { display: none; }
+
+  /* 抽屉里选中分类后，只显示该分类及其子树 */
+  body.cat-filter .category-content .category { display: none; }
+  body.cat-filter .category-content .category.active { display: block; }
 }
 
 /* ---------- 按钮 ---------- */
@@ -770,18 +907,35 @@ body.layout-sidebar .category-content .category.active { display: block; }
   .wrap { padding-inline: 14px; }
   .page { padding: 18px 14px 48px; }
   .header-inner { height: 56px; gap: 8px; }
-  /* 手机端：网站名称居中显示，限制最大宽度避免与两侧按钮重叠 */
-  .header-inner > .brand-text {
-    max-width: 46vw;
+  /* 手机端：汉堡按钮靠左；logo 与站点名作为一个整体绝对居中 */
+  .icon-btn.menu-btn { display: grid; }
+  .brand-group {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    gap: 7px;
+    max-width: calc(100% - 130px);
+    justify-content: center;
+  }
+  .brand-group .brand { min-width: 0; }
+  .brand-group .brand-logo-img { max-width: 88px; height: 28px; }
+  .brand-group .brand-text {
+    position: static;
+    transform: none;
+    max-width: 100%;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 17px;
   }
-  /* 手机端：限制 logo 与站点名宽度，给右侧按钮留出空间 */
-  .brand { max-width: 45vw; min-width: 0; flex-shrink: 1; }
-  .brand-logo-img { max-width: 40vw; height: 30px; }
   /* 手机端：操作区靠右排列、不撑满剩余宽度，确保按钮横向并排不换行 */
   .header-actions { flex: 0 0 auto; margin-left: auto; gap: 6px; justify-content: flex-end; }
+  /* 搜索展开时让出顶栏给输入框 */
+  body.search-open .brand-group,
+  body.search-open .menu-btn { display: none; }
+  body.search-open .header-actions { flex: 1 1 auto; margin-left: 0; }
+  body.search-open .search-box:not([hidden]) { flex: 1 1 auto; max-width: none; width: auto; }
   .search-box { width: 0; min-width: 0; }
   .search-box:not([hidden]) { flex: 1 1 auto; width: auto; max-width: 50vw; min-width: 120px; }
   :root { --gap: 10px; --radius: 12px; }
@@ -801,4 +955,26 @@ body.layout-sidebar .category-content .category.active { display: block; }
     animation-duration: .01ms !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* ---------- “全部”：只是筛选入口，不属于分类树 ---------- */
+/* 与分类列表用分隔线隔开，选中时用轻量底色而不是分类那种渐变块 */
+.cat-nav-sep {
+  height: 1px;
+  margin: 2px 2px 8px;
+  background: var(--border);
+}
+/* 父分类名称略加粗，帮助在靠左对齐的列表里辨认层级 */
+.cat-nav-row.has-children .cat-nav-name { font-weight: 600; }
+
+body .cat-nav .cat-nav-all { color: var(--text-dim); }
+body .cat-nav .cat-nav-all:hover { background: var(--accent-soft); color: var(--accent); }
+body .cat-nav .cat-nav-all.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+body .cat-nav .cat-nav-all .cat-nav-count {
+  background: transparent;
+  color: inherit;
 }

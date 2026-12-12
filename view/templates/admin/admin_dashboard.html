@@ -34,28 +34,40 @@
         <div class="panel-head">
           <h2>分类管理</h2>
           <form method="get" action="{{ .AdminBase }}" class="search-form" data-tab="categories">
-            <input type="hidden" name="cat_page" value="1">
             <input type="search" name="cat_q" value="{{ .CatQ }}" placeholder="搜索分类名称…" aria-label="搜索分类">
           </form>
-          <button type="button" class="btn-primary" data-open="cat-dialog">+ 新增分类</button>
+          <div class="panel-tools">
+            <button type="button" class="btn-ghost" data-cat-expand-all>全部展开</button>
+            <button type="button" class="btn-ghost" data-cat-collapse-all>全部收起</button>
+            <button type="button" class="btn-primary" data-open="cat-dialog">+ 新增分类</button>
+          </div>
         </div>
 
         {{ if .Categories }}
         <div class="table-scroll">
-          <table class="table">
+          <table class="table" id="cat-table" data-filtered="{{ if .CatQ }}1{{ else }}0{{ end }}">
             <thead>
               <tr><th style="width:64px">排序</th><th>名称</th><th>图标</th><th style="width:140px">操作</th></tr>
             </thead>
             <tbody>
             {{ range .Categories }}
-              <tr data-id="{{ .ID }}" data-name="{{ .Name }}" data-icon="{{ .Icon }}" data-sort="{{ .SortOrder }}">
+              <tr data-id="{{ .ID }}" data-parent-id="{{ .ParentID }}" data-depth="{{ .Depth }}" data-has-children="{{ if .HasChildren }}1{{ else }}0{{ end }}" data-name="{{ .Name }}" data-icon="{{ .Icon }}" data-sort="{{ .SortOrder }}" data-descendants="{{ range .DescendantIDs }}{{ . }},{{ end }}" data-total-links="{{ .TotalLinkCount }}">
                 <td class="dim" data-label="排序">{{ .SortOrder }}</td>
-                <td class="strong cell-title" data-label="名称">{{ .Name }}</td>
+                <td class="strong cell-title" data-label="名称">
+                  <span class="cat-node cat-level-{{ .Depth }}" style="--depth:{{ .Depth }}" title="{{ .Path }}">
+                    {{ if .HasChildren }}
+                    <button type="button" class="cat-toggle" data-cat-toggle aria-expanded="true" aria-label="收起子分类" title="收起子分类"><span class="cat-caret" aria-hidden="true"></span></button>
+                    {{ else }}
+                    <span class="cat-toggle-placeholder" aria-hidden="true"></span>
+                    {{ end }}
+                    <span class="cat-name">{{ .Name }}</span>
+                  </span>
+                </td>
                 <td data-label="图标">{{ if .Icon }}{{ .Icon }}{{ else }}<span class="dim">自动</span>{{ end }}</td>
                 <td class="actions">
                   <button type="button" class="btn-mini" data-edit-cat="{{ .ID }}">编辑</button>
                   <form method="post" action="{{ $.AdminBase }}/categories/{{ .ID }}/delete" class="inline-form"
-                        onsubmit="return confirm('删除「{{ .Name }}」会同时删除其下所有网址，确定继续？')">
+                        onsubmit="return confirm('删除「{{ .Name }}」及其所有子分类和共 {{ .TotalLinkCount }} 条网址，确定继续？')">
                     <input type="hidden" name="_csrf" value="{{ $.CSRFToken }}">
                     <button type="submit" class="btn-mini danger">删除</button>
                   </form>
@@ -65,19 +77,8 @@
             </tbody>
           </table>
         </div>
-        {{ if gt .CatPages 1 }}
-        <div class="pagination">
-          {{ if gt .CatPage 1 }}
-          <a class="page-btn" href="{{ .AdminBase }}?cat_page={{ sub .CatPage 1 }}&cat_q={{ .CatQ }}#categories">上一页</a>
-          {{ end }}
-          <span class="page-info">第 {{ .CatPage }} / {{ .CatPages }} 页 · 共 {{ .CatTotal }} 个</span>
-          {{ if lt .CatPage .CatPages }}
-          <a class="page-btn" href="{{ .AdminBase }}?cat_page={{ add .CatPage 1 }}&cat_q={{ .CatQ }}#categories">下一页</a>
-          {{ end }}
-        </div>
-        {{ end }}
         {{ else }}
-          <p class="panel-empty">还没有分类，先添加一个吧</p>
+          <p class="panel-empty">{{ if .CatQ }}没有匹配的分类{{ else }}还没有分类，先添加一个吧{{ end }}</p>
         {{ end }}
       </div>
     </section>
@@ -133,7 +134,7 @@
                 <td class="ellipsis" data-label="网址"><a href="{{ .URL }}" target="_blank" rel="noopener noreferrer">{{ .URL }}</a></td>
                 <td class="dim" data-label="分类">
                   {{ $cid := .CategoryID }}
-                  {{ range $.AllCategories }}{{ if eq .ID $cid }}{{ .Name }}{{ end }}{{ end }}
+                  {{ range $.CategoryOptions }}{{ if eq .ID $cid }}{{ .Path }}{{ end }}{{ end }}
                 </td>
                 <td data-label="图标">{{ if .Icon }}{{ .Icon }}{{ else }}<span class="dim">自动</span>{{ end }}</td>
                 <td class="dim" data-label="排序">{{ .SortOrder }}</td>
@@ -188,6 +189,14 @@
     </label>
 
     <label class="field">
+      <span>父分类</span>
+      <select name="parent_id" id="cat-parent">
+        <option value="0">顶级分类</option>
+        {{ range .CategoryOptions }}<option value="{{ .ID }}">{{ .Path }}</option>{{ end }}
+      </select>
+    </label>
+
+    <label class="field">
       <span>图标 <em class="field-hint">（Emoji / 图片地址 / FontAwesome / 留空不显示）</em></span>
       <input type="text" name="icon" id="cat-icon" maxlength="256" placeholder="如 🛠️、https://…/a.png、fa-solid fa-house">
     </label>
@@ -214,9 +223,9 @@
       <span>所属分类 <b class="req">*</b></span>
       <select name="category_id" id="link-cat" required>
         <option value="">请选择</option>
-        {{ range .AllCategories }}
-        <option value="{{ .ID }}">{{ .Name }}</option>
-        {{ end }}
+              {{ range .CategoryOptions }}
+              <option value="{{ .ID }}">{{ .Path }}</option>
+              {{ end }}
       </select>
     </label>
 

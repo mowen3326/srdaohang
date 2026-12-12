@@ -18,6 +18,7 @@ type SiteDataFunc func() (favicon, name string)
 type Renderer struct {
 	tmpl     *template.Template
 	siteData SiteDataFunc
+	assetVer string
 }
 
 // New 从文件系统解析全部模板。
@@ -29,19 +30,27 @@ type Renderer struct {
 //  1. template.ParseFS 不支持 ** 递归通配，需逐层列出目录；
 //  2. ParseFS 以文件名作为模板名，各目录下的模板文件名必须唯一。
 func New(fsys fs.FS) (*Renderer, error) {
-	tmpl, err := template.New("daohang").Funcs(funcMap()).ParseFS(fsys,
+	r := &Renderer{}
+	tmpl, err := template.New("daohang").Funcs(r.funcMap()).ParseFS(fsys,
 		"*.html",
 		"admin/*.html",
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &Renderer{tmpl: tmpl}, nil
+	r.tmpl = tmpl
+	return r, nil
 }
 
 // SetSiteData 注入站点数据提供者，用于在渲染时自动补全 Favicon 与 SiteName。
 func (r *Renderer) SetSiteData(fn SiteDataFunc) {
 	r.siteData = fn
+}
+
+// SetAssetVersion 设置静态资源版本号；模板里通过 assetver 函数拼到 CSS/JS 地址后，
+// 文件内容变化即可让浏览器放弃旧的强缓存副本。
+func (r *Renderer) SetAssetVersion(v string) {
+	r.assetVer = v
 }
 
 // Render 渲染指定模板。
@@ -85,8 +94,16 @@ func (r *Renderer) Render(c *echo.Context, w io.Writer, name string, data any) e
 	return r.tmpl.ExecuteTemplate(w, name, data)
 }
 
-func funcMap() template.FuncMap {
+func (r *Renderer) funcMap() template.FuncMap {
 	return template.FuncMap{
+		// assetver 返回静态资源的内容哈希，模板里拼成 ?v=xxx 使用。
+		// 静态资源带 1 天强缓存，文件名不变时靠它失效旧副本。
+		"assetver": func() string {
+			if r.assetVer == "" {
+				return "0"
+			}
+			return r.assetVer
+		},
 		// seq 生成整数序列，用于模板中渲染列数选项
 		"seq": func(from, to int) []int {
 			out := make([]int, 0, to-from+1)

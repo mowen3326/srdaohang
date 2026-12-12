@@ -83,23 +83,14 @@ func (h *SiteHandler) Index(c *echo.Context) error {
 		return err
 	}
 
-	// 按 category_id 归组，保持链接自身排序
-	grouped := make(map[int64][]model.Link, len(cats))
-	for _, l := range links {
-		grouped[l.CategoryID] = append(grouped[l.CategoryID], l)
-	}
+	// 前台按分类树展示：父分类即使没有直链，只要子树里有网址也要保留。
+	categoryTree := model.BuildCategoryTree(allCats)
+	model.AttachLinks(categoryTree, links)
+	visibleTree := model.PruneCategoryTree(categoryTree)
+	visibleCats := model.FillCategoryStats(model.FlattenCategoryTree(visibleTree))
 
-	// 只保留含有网址的分类：空分类在前台没有展示意义，不渲染。
-	//
-	// 这里复用 cats 的底层数组做原地过滤（visible 的写入位置始终不超前于
-	// 读取位置 i），因此不会覆盖尚未遍历的元素，且不产生额外分配。
-	visible := cats[:0]
-	for i := range cats {
-		cats[i].Links = grouped[cats[i].ID]
-		if len(cats[i].Links) > 0 {
-			visible = append(visible, cats[i])
-		}
-	}
+	// 快捷添加用的全部分类下拉（含空分类，带层级路径）。
+	categoryOptions := model.FlattenCategoryTree(model.BuildCategoryTree(allCats))
 
 	// 背景图：仅在「已开启」且存在生效图时才展示
 	bg, err := h.store.ActiveBackground(ctx)
@@ -171,24 +162,29 @@ func (h *SiteHandler) Index(c *echo.Context) error {
 		return err
 	}
 
-	totalLinks := len(links)
+	// 只统计真正展示出来的网址，避免脏数据里指向已删分类的孤儿链接被计入
+	totalLinks := 0
+	for _, c := range visibleCats {
+		totalLinks += len(c.Links)
+	}
 	return c.Render(http.StatusOK, "index.html", map[string]any{
-		"Categories": visible,
+		"Categories": visibleCats,
 		// 含空分类的全量列表，供首页右键弹窗的下拉框使用。
-		"AllCategories": allCats,
-		"TotalLinks":    totalLinks,
+		"AllCategories":   allCats,
+		"CategoryOptions": categoryOptions,
+		"TotalLinks":      totalLinks,
 		// 数据库中是否存在分类（含空分类），用于空状态给出更准确的提示
-		"HasCategories":  len(cats) > 0,
-		"Background":     bg,
-		"Display":        display,
-		"DefaultTheme":   defaultTheme,
-		"DefaultView":    defaultView,
-		"DefaultCols":    defaultCols,
-		"Logo":           logoLight,
-		"LogoLight":      logoLight,
-		"LogoDark":       logoDark,
-		"Favicon":        favicon,
-		"SiteName":       name,
+		"HasCategories": len(allCats) > 0,
+		"Background":    bg,
+		"Display":       display,
+		"DefaultTheme":  defaultTheme,
+		"DefaultView":   defaultView,
+		"DefaultCols":   defaultCols,
+		"Logo":          logoLight,
+		"LogoLight":     logoLight,
+		"LogoDark":      logoDark,
+		"Favicon":       favicon,
+		"SiteName":      name,
 		// 当前访问者是否已登录（用于控制是否展示后台入口，避免泄露后台路径）。
 		// 注意：不能用 IsAdmin（那会触发前台加载 admin.css，破坏前台顶栏样式），
 		// 单独用 IsLoggedIn 标志。

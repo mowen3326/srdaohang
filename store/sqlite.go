@@ -62,6 +62,37 @@ func (s *SQLite) migrate() error {
 	if _, err := s.db.Exec(string(schema)); err != nil {
 		return fmt.Errorf("执行建表失败: %w", err)
 	}
+
+	// 旧库升级：分类从单层改为树结构。parent_id=0 表示顶级分类。
+	// 用 PRAGMA 判断而不是直接 ALTER，避免重复启动报错。
+	rows, err := s.db.Query(`PRAGMA table_info(categories)`)
+	if err != nil {
+		return fmt.Errorf("读取分类表结构失败: %w", err)
+	}
+	hasParent := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("解析分类表结构失败: %w", err)
+		}
+		if name == "parent_id" {
+			hasParent = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("关闭分类表结构查询失败: %w", err)
+	}
+	if !hasParent {
+		if _, err := s.db.Exec(`ALTER TABLE categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("升级分类表失败: %w", err)
+		}
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id, sort_order, id)`); err != nil {
+		return fmt.Errorf("创建分类父子索引失败: %w", err)
+	}
 	return nil
 }
 
@@ -70,7 +101,7 @@ func (s *SQLite) Close() error { return s.db.Close() }
 // ListCategories 按排序号、ID 升序返回全部分类。
 func (s *SQLite) ListCategories(ctx context.Context) ([]model.Category, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, icon, sort_order FROM categories ORDER BY sort_order ASC, id ASC`)
+		`SELECT id, parent_id, name, icon, sort_order FROM categories ORDER BY parent_id ASC, sort_order ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +110,7 @@ func (s *SQLite) ListCategories(ctx context.Context) ([]model.Category, error) {
 	var list []model.Category
 	for rows.Next() {
 		var c model.Category
-		if err := rows.Scan(&c.ID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
 			return nil, err
 		}
 		list = append(list, c)
@@ -113,7 +144,7 @@ func (s *SQLite) ListCategoriesPaged(ctx context.Context, keyword string, page, 
 	offset := (page - 1) * pageSize
 	qargs := append(args, pageSize, offset)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, icon, sort_order FROM categories`+where+` ORDER BY sort_order ASC, id ASC LIMIT ? OFFSET ?`,
+		`SELECT id, parent_id, name, icon, sort_order FROM categories`+where+` ORDER BY parent_id ASC, sort_order ASC, id ASC LIMIT ? OFFSET ?`,
 		qargs...)
 	if err != nil {
 		return nil, 0, err
@@ -123,7 +154,7 @@ func (s *SQLite) ListCategoriesPaged(ctx context.Context, keyword string, page, 
 	var list []model.Category
 	for rows.Next() {
 		var c model.Category
-		if err := rows.Scan(&c.ID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
 			return nil, 0, err
 		}
 		list = append(list, c)
@@ -134,8 +165,8 @@ func (s *SQLite) ListCategoriesPaged(ctx context.Context, keyword string, page, 
 func (s *SQLite) GetCategory(ctx context.Context, id int64) (*model.Category, error) {
 	var c model.Category
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, name, icon, sort_order FROM categories WHERE id = ?`, id,
-	).Scan(&c.ID, &c.Name, &c.Icon, &c.SortOrder)
+		`SELECT id, parent_id, name, icon, sort_order FROM categories WHERE id = ?`, id,
+	).Scan(&c.ID, &c.ParentID, &c.Name, &c.Icon, &c.SortOrder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -147,8 +178,8 @@ func (s *SQLite) GetCategory(ctx context.Context, id int64) (*model.Category, er
 
 func (s *SQLite) CreateCategory(ctx context.Context, c *model.Category) error {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO categories (name, icon, sort_order) VALUES (?, ?, ?)`,
-		c.Name, c.Icon, c.SortOrder)
+		`INSERT INTO categories (parent_id, name, icon, sort_order) VALUES (?, ?, ?, ?)`,
+		c.ParentID, c.Name, c.Icon, c.SortOrder)
 	if err != nil {
 		return err
 	}
@@ -158,15 +189,66 @@ func (s *SQLite) CreateCategory(ctx context.Context, c *model.Category) error {
 
 func (s *SQLite) UpdateCategory(ctx context.Context, c *model.Category) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE categories SET name = ?, icon = ?, sort_order = ? WHERE id = ?`,
-		c.Name, c.Icon, c.SortOrder, c.ID)
+		`UPDATE categories SET parent_id = ?, name = ?, icon = ?, sort_order = ? WHERE id = ?`,
+		c.ParentID, c.Name, c.Icon, c.SortOrder, c.ID)
 	return err
 }
 
 func (s *SQLite) DeleteCategory(ctx context.Context, id int64) error {
-	// 依赖外键 ON DELETE CASCADE 清理其下链接
-	_, err := s.db.ExecContext(ctx, `DELETE FROM categories WHERE id = ?`, id)
-	return err
+	// 分类本身没有外键级联，先递归收集子孙分类，再在同一个事务里删除。
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	ids := []int64{id}
+	// 记录已收集的分类，防止脏数据里的父子环导致死循环
+	seen := map[int64]bool{id: true}
+	for i := 0; i < len(ids); i++ {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM categories WHERE parent_id = ?`, ids[i])
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var childID int64
+			if err := rows.Scan(&childID); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			if seen[childID] {
+				continue
+			}
+			seen[childID] = true
+			ids = append(ids, childID)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM links WHERE category_id IN (`+placeholders(len(ids))+`)`, anySlice(ids)...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM categories WHERE id IN (`+placeholders(len(ids))+`)`, anySlice(ids)...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func placeholders(n int) string {
+	if n <= 0 {
+		return "NULL"
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+func anySlice(ids []int64) []any {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return args
 }
 
 // ListLinks 按排序号、ID 升序返回全部链接。

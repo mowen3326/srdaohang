@@ -42,11 +42,19 @@
             </div>
             <div class="import-submit">
               <label class="field field-inline">
-                <span>移动到分类</span>
-                <select name="category_id" required>
+                <span>导入方式</span>
+                <select name="import_mode" id="import-mode">
+                  <option value="auto" selected>按 HTML 文件夹自动建分类</option>
+                  <option value="flat">全部导入到选定分类</option>
+                  <option value="under">以选定分类为根，按 HTML 文件夹建子分类</option>
+                </select>
+              </label>
+              <label class="field field-inline" id="import-target-field" hidden>
+                <span id="import-target-label">目标分类</span>
+                <select name="category_id" id="import-target">
                   <option value="">请选择分类…</option>
-                  {{ range .Categories }}
-                  <option value="{{ .ID }}">{{ .Name }}</option>
+                  {{ range .CategoryOptions }}
+                  <option value="{{ .ID }}">{{ .Path }}</option>
                   {{ end }}
                 </select>
               </label>

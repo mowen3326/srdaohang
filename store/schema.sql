@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS categories (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id  INTEGER NOT NULL DEFAULT 0,
     name       TEXT    NOT NULL,
     icon       TEXT    NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -18,7 +19,7 @@ CREATE TABLE IF NOT EXISTS links (
 );
 
 CREATE INDEX IF NOT EXISTS idx_links_category ON links(category_id, sort_order, id);
-CREATE INDEX IF NOT EXISTS idx_categories_sort ON categories(sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_categories_sort ON categories(parent_id, sort_order, id);
 
 -- 键值配置表：存放管理员账号与密码哈希等运行期配置
 CREATE TABLE IF NOT EXISTS settings (

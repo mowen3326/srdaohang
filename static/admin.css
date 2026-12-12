@@ -360,6 +360,52 @@
 .ellipsis a:hover { color: var(--accent); }
 .actions { white-space: nowrap; }
 
+/* ---------- 后台分类树 ---------- */
+.cat-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding-left: calc(var(--depth, 0) * 18px);
+}
+.cat-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.cat-toggle:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+.cat-caret {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
+  transform: rotate(90deg);
+  transition: transform .15s;
+}
+.cat-toggle[aria-expanded="false"] .cat-caret { transform: rotate(0deg); }
+.cat-toggle-placeholder {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.cat-name { font-weight: 500; }
+.cat-level-0 .cat-name { font-weight: 700; }
+
 .inline-form { display: inline; }
 
 .btn-mini {
@@ -457,6 +503,7 @@
 .import-count { font-size: 13px; color: var(--text-dim); }
 .import-submit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .field-inline { display: flex; align-items: center; gap: 8px; margin: 0; }
+.field-inline[hidden] { display: none; }
 .field-inline span { font-size: 13px; color: var(--text-dim); white-space: nowrap; }
 .field-inline select { width: 160px; }
 
@@ -836,6 +883,7 @@
     font-weight: 700;
   }
   .table td.cell-title::before { display: none; }
+  .cat-node { padding-left: calc(var(--depth, 0) * 10px); }
 
   /* 操作按钮沉到卡片底部，右侧对齐 */
   .table td.actions {

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -52,20 +53,29 @@ const pageSize = 20
 func (h *AdminHandler) Dashboard(c *echo.Context) error {
 	ctx := c.Request().Context()
 
-	catPage := queryInt(c, "cat_page", 1)
 	linkPage := queryInt(c, "link_page", 1)
 	catQ := c.QueryParam("cat_q")
 	linkQ := c.QueryParam("link_q")
 	linkCat := queryInt64(c, "link_cat", 0)
 
-	// 分类：分页列表（表格用）+ 全量列表（网址弹窗下拉、分类名映射用）
-	cats, catTotal, err := h.store.ListCategoriesPaged(ctx, catQ, catPage, pageSize)
-	if err != nil {
-		return err
-	}
+	// 分类：树形列表需要完整数据，不能按普通分页截断父子关系。
+	// 网址弹窗下拉同样使用全量分类。
 	allCats, err := h.store.ListCategories(ctx)
 	if err != nil {
 		return err
+	}
+	allLinks, err := h.store.ListLinks(ctx)
+	if err != nil {
+		return err
+	}
+
+	// 分类树：用于层级下拉、路径显示与删除提示中的子树统计。
+	allTree := model.BuildCategoryTree(allCats)
+	model.AttachLinks(allTree, allLinks)
+	categoryOptions := model.FlattenCategoryTree(allTree)
+	categoryRows := model.FillCategoryStats(model.FlattenCategoryTree(allTree))
+	if strings.TrimSpace(catQ) != "" {
+		categoryRows = filterCategoryRows(categoryRows, catQ)
 	}
 
 	// 网址：分页列表（支持按分类筛选）
@@ -94,23 +104,21 @@ func (h *AdminHandler) Dashboard(c *echo.Context) error {
 	}
 
 	return c.Render(http.StatusOK, "admin_dashboard.html", map[string]any{
-		"Title":      "后台管理",
-		"IsAdmin":    true,
-		"Categories": cats,
-		"AllCategories": allCats,
-		"Links":      links,
-		"CatCount":   catCount,
-		"LinkCount":  linkCount,
-		"BGCount":    len(bgs),
-		"Logo":       logoLight,
-		"LogoLight":  logoLight,
-		"LogoDark":   logoDark,
-		"SiteName":   name,
-		// 分页信息
-		"CatPage":     catPage,
-		"CatTotal":    catTotal,
-		"CatPages":    (catTotal + pageSize - 1) / pageSize,
-		"CatQ":        catQ,
+		"Title":           "后台管理",
+		"IsAdmin":         true,
+		"Categories":      categoryRows,
+		"AllCategories":   allCats,
+		"CategoryOptions": categoryOptions,
+		"Links":           links,
+		"CatCount":        catCount,
+		"LinkCount":       linkCount,
+		"BGCount":         len(bgs),
+		"Logo":            logoLight,
+		"LogoLight":       logoLight,
+		"LogoDark":        logoDark,
+		"SiteName":        name,
+		// 分页信息（分类树一次展示完整层级，不参与分页）
+		"CatQ":         catQ,
 		"LinkPage":     linkPage,
 		"LinkTotal":    linkTotal,
 		"LinkPages":    (linkTotal + pageSize - 1) / pageSize,
@@ -118,6 +126,58 @@ func (h *AdminHandler) Dashboard(c *echo.Context) error {
 		"LinkCat":      linkCat,
 		"LinkPageSize": len(links),
 	})
+}
+
+// filterCategoryRows 按名称过滤分类树，同时保留命中分类的祖先节点，
+// 这样搜索结果仍然能看出完整层级。祖先只用于定位，不展开未命中的兄弟分支。
+func filterCategoryRows(rows []model.Category, keyword string) []model.Category {
+	q := strings.ToLower(strings.TrimSpace(keyword))
+	if q == "" {
+		return rows
+	}
+
+	byID := make(map[int64]model.Category, len(rows))
+	for _, c := range rows {
+		byID[c.ID] = c
+	}
+
+	keep := make(map[int64]bool, len(rows))
+	for _, c := range rows {
+		if !strings.Contains(strings.ToLower(c.Name), q) {
+			continue
+		}
+		// 从命中节点向上收集祖先，遇到已保留节点即可停止，避免重复遍历。
+		for id := c.ID; id != 0; {
+			if keep[id] {
+				break
+			}
+			keep[id] = true
+			parent, ok := byID[id]
+			if !ok {
+				break
+			}
+			id = parent.ParentID
+		}
+	}
+
+	out := make([]model.Category, 0, len(keep))
+	for _, c := range rows {
+		if keep[c.ID] {
+			out = append(out, c)
+		}
+	}
+
+	// 过滤后只把仍有可见子节点的分类标记为可展开，避免出现空箭头。
+	visibleParents := make(map[int64]bool, len(out))
+	for _, c := range out {
+		if c.ParentID != 0 && keep[c.ParentID] {
+			visibleParents[c.ParentID] = true
+		}
+	}
+	for i := range out {
+		out[i].HasChildren = visibleParents[out[i].ID]
+	}
+	return out
 }
 
 // queryInt 读取查询参数中的整数，解析失败或缺省时返回 def。
@@ -158,9 +218,19 @@ func (h *AdminHandler) buildCategoryFromForm(c *echo.Context, fallback *model.Ca
 	}
 
 	icon, _ := echo.FormValueOr[string](c, "icon", "")
+	var defaultParentID int64
+	if fallback != nil {
+		defaultParentID = fallback.ParentID
+	}
+	parentID, _ := echo.FormValueOr[int64](c, "parent_id", defaultParentID)
+	if parentID < 0 {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "父分类无效")
+	}
+
 	cat := &model.Category{
-		Name: name,
-		Icon: strings.TrimSpace(icon),
+		ParentID: parentID,
+		Name:     name,
+		Icon:     strings.TrimSpace(icon),
 	}
 
 	if fallback != nil {
@@ -175,7 +245,7 @@ func (h *AdminHandler) buildCategoryFromForm(c *echo.Context, fallback *model.Ca
 
 	sortOrder, ok := formInt(c, "sort_order")
 	if !ok || sortOrder == 0 {
-		sortOrder = h.nextCategorySort(c)
+		sortOrder = h.nextCategorySort(c, parentID)
 	}
 	cat.SortOrder = sortOrder
 	return cat, nil
@@ -184,6 +254,9 @@ func (h *AdminHandler) buildCategoryFromForm(c *echo.Context, fallback *model.Ca
 func (h *AdminHandler) CreateCategory(c *echo.Context) error {
 	cat, err := h.buildCategoryFromForm(c, nil)
 	if err != nil {
+		return err
+	}
+	if err := h.validateCategoryParent(c.Request().Context(), cat); err != nil {
 		return err
 	}
 	if err := h.store.CreateCategory(c.Request().Context(), cat); err != nil {
@@ -196,6 +269,9 @@ func (h *AdminHandler) CreateCategory(c *echo.Context) error {
 func (h *AdminHandler) QuickCreateCategory(c *echo.Context) error {
 	cat, err := h.buildCategoryFromForm(c, nil)
 	if err != nil {
+		return quickFormError(c, err)
+	}
+	if err := h.validateCategoryParent(c.Request().Context(), cat); err != nil {
 		return quickFormError(c, err)
 	}
 	if err := h.store.CreateCategory(c.Request().Context(), cat); err != nil {
@@ -222,6 +298,9 @@ func (h *AdminHandler) UpdateCategory(c *echo.Context) error {
 
 	updated, err := h.buildCategoryFromForm(c, cat)
 	if err != nil {
+		return err
+	}
+	if err := h.validateCategoryParent(ctx, updated); err != nil {
 		return err
 	}
 	if err := h.store.UpdateCategory(ctx, updated); err != nil {
@@ -416,26 +495,66 @@ func (h *AdminHandler) DeleteLinks(c *echo.Context) error {
 
 // ---------- 辅助函数 ----------
 
-// nextCategorySort 返回新分类应使用的排序号（当前最大值 + 10），使其排在末尾。
-func (h *AdminHandler) nextCategorySort(c *echo.Context) int {
+// nextCategorySort 返回同一父分类下新分类应使用的排序号。
+// 空分类从 1 开始，已有分类则接着当前最大值 + 1，避免与老数据重复。
+func (h *AdminHandler) nextCategorySort(c *echo.Context, parentID int64) int {
 	cats, err := h.store.ListCategories(c.Request().Context())
 	if err != nil {
-		return 10
+		return 1
 	}
 	max := 0
 	for _, ct := range cats {
-		if ct.SortOrder > max {
+		if ct.ParentID == parentID && ct.SortOrder > max {
 			max = ct.SortOrder
 		}
 	}
-	return max + 10
+	return max + 1
+}
+
+// validateCategoryParent 确认父分类存在，且编辑时不会把父级设为自己或自己的子孙。
+func (h *AdminHandler) validateCategoryParent(ctx context.Context, cat *model.Category) error {
+	if cat.ParentID <= 0 {
+		return nil
+	}
+	cats, err := h.store.ListCategories(ctx)
+	if err != nil {
+		return err
+	}
+	byID := make(map[int64]model.Category, len(cats))
+	for _, c := range cats {
+		byID[c.ID] = c
+	}
+	if _, ok := byID[cat.ParentID]; !ok {
+		return echo.NewHTTPError(http.StatusBadRequest, "父分类不存在")
+	}
+	if cat.ID <= 0 {
+		return nil
+	}
+	if cat.ParentID == cat.ID {
+		return echo.NewHTTPError(http.StatusBadRequest, "分类不能作为自己的父分类")
+	}
+	children := map[int64][]int64{}
+	for _, c := range cats {
+		children[c.ParentID] = append(children[c.ParentID], c.ID)
+	}
+	stack := append([]int64(nil), children[cat.ID]...)
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if id == cat.ParentID {
+			return echo.NewHTTPError(http.StatusBadRequest, "不能把子分类设为父分类")
+		}
+		stack = append(stack, children[id]...)
+	}
+	return nil
 }
 
 // nextLinkSort 返回新链接在指定分类内应使用的排序号。
+// 空分类从 1 开始，已有链接则接着当前最大值 + 1，避免与老数据重复。
 func (h *AdminHandler) nextLinkSort(c *echo.Context, catID int64) int {
 	links, err := h.store.ListLinks(c.Request().Context())
 	if err != nil {
-		return 10
+		return 1
 	}
 	max := 0
 	for _, l := range links {
@@ -443,7 +562,7 @@ func (h *AdminHandler) nextLinkSort(c *echo.Context, catID int64) int {
 			max = l.SortOrder
 		}
 	}
-	return max + 10
+	return max + 1
 }
 
 // formInt 读取整数字段，解析失败返回 (0, false)。
@@ -456,6 +575,8 @@ func formInt(c *echo.Context, key string) (int, bool) {
 }
 
 // normalizeURL 补全协议前缀，形如 "example.com" 会被补成 "https://example.com"。
+// normalizeURL 补全协议，并只放行 http/https：
+// javascript:、data:、file: 等协议一律视为无效，避免脏数据进入数据库。
 func normalizeURL(raw string) string {
 	u := strings.TrimSpace(raw)
 	if u == "" {
@@ -464,10 +585,15 @@ func normalizeURL(raw string) string {
 	if !strings.Contains(u, "://") {
 		u = "https://" + u
 	}
-	if _, err := url.Parse(u); err != nil {
+	parsed, err := url.Parse(u)
+	if err != nil || parsed.Host == "" {
 		return ""
 	}
-	return u
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+		return u
+	}
+	return ""
 }
 
 // quickJSONError 返回首页右键弹窗使用的 JSON 错误响应。

@@ -1,0 +1,27 @@
+<nav class="cat-nav">
+  <div class="cat-nav-tools">
+    <button type="button" class="cat-nav-tool" data-cat-expand-all>展开全部</button>
+    <button type="button" class="cat-nav-tool" data-cat-collapse-all>收起全部</button>
+  </div>
+  <a class="cat-nav-item cat-nav-all" href="#category-content" data-cat-all="1" title="全部列表" aria-label="全部列表">
+    <span class="cat-nav-name">全部</span>
+    <span class="cat-nav-count">{{ .TotalLinks }}</span>
+  </a>
+  <div class="cat-nav-sep" aria-hidden="true"></div>
+  {{ range $i, $c := .Categories }}
+  <div class="cat-nav-row{{ if $c.HasChildren }} has-children{{ end }}" style="--depth:{{ $c.Depth }}">
+    <a class="cat-nav-item" href="#cat-{{ $i }}" data-category-id="{{ $c.ID }}" data-descendant-ids="{{ range $di, $id := $c.DescendantIDs }}{{ if $di }},{{ end }}{{ $id }}{{ end }}" data-depth="{{ $c.Depth }}" data-parent-id="{{ $c.ParentID }}" title="{{ $c.Path }}">
+      {{ if $.Display.ShowCatIcon }}
+        {{ if eq $c.IconKind "text" }}<span class="cat-nav-emoji">{{ $c.IconText }}</span>
+        {{ else if eq $c.IconKind "url" }}<img class="cat-nav-img" src="{{ $c.IconSrc }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+        {{ else if eq $c.IconKind "fa" }}<i class="cat-nav-fa {{ $c.IconFA }}"></i>{{ end }}
+      {{ end }}
+      <span class="cat-nav-name">{{ $c.Name }}</span>
+      <span class="cat-nav-count">{{ $c.TotalLinkCount }}</span>
+    </a>
+    {{ if $c.HasChildren }}
+    <button type="button" class="cat-nav-toggle" data-nav-toggle aria-expanded="true" aria-label="收起子分类" title="收起子分类"><span class="cat-nav-caret" aria-hidden="true"></span></button>
+    {{ end }}
+  </div>
+  {{ end }}
+</nav>

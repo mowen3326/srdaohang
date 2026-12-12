@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -90,6 +92,7 @@ func main() {
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
 	e.Use(middleware.Gzip())
+	e.Use(securityHeaders)
 
 	// 静态资源
 	var staticRoot fs.FS
@@ -98,6 +101,8 @@ func main() {
 	} else {
 		staticRoot = echo.MustSubFS(staticFS, "static")
 	}
+	// 静态资源带 1 天强缓存，用内容哈希做版本号拼到 URL 后，改动后可立即失效。
+	renderer.SetAssetVersion(staticAssetVersion(staticRoot))
 	e.StaticFS("/static", staticRoot, cacheControl)
 
 	// 前台
@@ -284,6 +289,36 @@ func cacheControl(next echo.HandlerFunc) echo.HandlerFunc {
 		c.Response().Header().Set("Cache-Control", "public, max-age=86400")
 		return next(c)
 	}
+}
+
+// securityHeaders 为所有响应补充基础安全头。
+// 未启用 CSP：页面里有内联脚本和 style 属性，启用后需要放行内联，收益有限。
+func securityHeaders(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		h := c.Response().Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		return next(c)
+	}
+}
+
+// staticAssetVersion 计算前台/后台入口静态资源的内容哈希，作为缓存失效版本号。
+// 只取入口 CSS/JS，避免遍历整个 static 目录（字体等大文件无意义）。
+func staticAssetVersion(fsys fs.FS) string {
+	h := sha256.New()
+	for _, name := range []string{
+		"theme.css", "admin.css", "app.js", "admin.js",
+		"fontawesome/css/all.min.css",
+	} {
+		data, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			continue
+		}
+		_, _ = h.Write([]byte(name))
+		_, _ = h.Write(data)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:10]
 }
 
 // gatewayBaseMiddleware 识别统一网关前缀并把它从路由路径中剥离。

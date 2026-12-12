@@ -1,4 +1,4 @@
-<script src="{{ .Base }}/static/app.js"></script>
-{{ if .IsAdmin }}<script src="{{ .Base }}/static/admin.js"></script>{{ end }}
+<script src="{{ .Base }}/static/app.js?v={{ assetver }}"></script>
+{{ if .IsAdmin }}<script src="{{ .Base }}/static/admin.js?v={{ assetver }}"></script>{{ end }}
 </body>
 </html>

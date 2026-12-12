@@ -3,17 +3,162 @@ package model
 import (
 	"hash/fnv"
 	"net/url"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
 
-// Category 网址分类，Links 为组装后的子链接（不映射到数据库字段）。
+// Category 网址分类。
+// Links/Children/Path/Depth 等字段仅用于页面组装，不映射到数据库字段。
 type Category struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Icon      string `json:"icon"`
-	SortOrder int    `json:"sort_order"`
-	Links     []Link `json:"links,omitempty"`
+	ID             int64       `json:"id"`
+	ParentID       int64       `json:"parent_id"`
+	Name           string      `json:"name"`
+	Icon           string      `json:"icon"`
+	SortOrder      int         `json:"sort_order"`
+	Links          []Link      `json:"links,omitempty"`
+	Children       []*Category `json:"children,omitempty"`
+	Path           string      `json:"path,omitempty"`
+	Depth          int         `json:"depth,omitempty"`
+	HasChildren    bool        `json:"has_children,omitempty"`
+	DescendantIDs  []int64     `json:"-"`
+	TotalLinkCount int         `json:"-"`
+	Disabled       bool        `json:"-"`
+}
+
+// BuildCategoryTree 把平铺分类按 parent_id 组装成树。
+// 无效父级（指向不存在的分类）按顶级分类处理，避免脏数据导致分类消失。
+func BuildCategoryTree(cats []Category) []*Category {
+	nodes := make(map[int64]*Category, len(cats))
+	for i := range cats {
+		c := cats[i]
+		c.Children = nil
+		nodes[c.ID] = &c
+	}
+
+	roots := make([]*Category, 0, len(cats))
+	for _, c := range nodes {
+		parent := nodes[c.ParentID]
+		if c.ParentID > 0 && parent != nil {
+			parent.Children = append(parent.Children, c)
+		} else {
+			roots = append(roots, c)
+		}
+	}
+	sortCategoryTree(roots)
+	return roots
+}
+
+func sortCategoryTree(nodes []*Category) {
+	sort.Slice(nodes, func(i, j int) bool {
+		if nodes[i].SortOrder != nodes[j].SortOrder {
+			return nodes[i].SortOrder < nodes[j].SortOrder
+		}
+		return nodes[i].ID < nodes[j].ID
+	})
+	for _, n := range nodes {
+		n.HasChildren = len(n.Children) > 0
+		sortCategoryTree(n.Children)
+	}
+}
+
+// AttachLinks 把网址挂到对应分类节点上。
+func AttachLinks(tree []*Category, links []Link) {
+	nodes := map[int64]*Category{}
+	var walk func([]*Category)
+	walk = func(list []*Category) {
+		for _, c := range list {
+			nodes[c.ID] = c
+			walk(c.Children)
+		}
+	}
+	walk(tree)
+	for i := range links {
+		l := links[i]
+		if c := nodes[l.CategoryID]; c != nil {
+			c.Links = append(c.Links, l)
+		}
+	}
+}
+
+// PruneCategoryTree 去掉自己和整棵子树都没有网址的分类，返回新树。
+func PruneCategoryTree(tree []*Category) []*Category {
+	out := make([]*Category, 0, len(tree))
+	for _, c := range tree {
+		keptChildren := PruneCategoryTree(c.Children)
+		c.Children = keptChildren
+		c.HasChildren = len(keptChildren) > 0
+		if len(c.Links) > 0 || len(keptChildren) > 0 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// FlattenCategoryTree 按树的显示顺序展开为带深度与路径的列表。
+func FlattenCategoryTree(tree []*Category) []Category {
+	out := make([]Category, 0)
+	var walk func(nodes []*Category, depth int, parentPath string)
+	walk = func(nodes []*Category, depth int, parentPath string) {
+		for _, c := range nodes {
+			item := *c
+			item.Depth = depth
+			item.Path = c.Name
+			if parentPath != "" {
+				item.Path = parentPath + " / " + c.Name
+			}
+			item.HasChildren = len(c.Children) > 0
+			out = append(out, item)
+			walk(c.Children, depth+1, item.Path)
+		}
+	}
+	walk(tree, 0, "")
+	return out
+}
+
+// FillCategoryStats 为平铺分类列表补充层级路径、子孙 ID 与子树网址总数。
+// 一次自底向上遍历完成统计，避免对每个分类反复查找/遍历整棵树。
+func FillCategoryStats(cats []Category) []Category {
+	tree := BuildCategoryTree(cats)
+	flat := FlattenCategoryTree(tree)
+
+	type stat struct {
+		ids   []int64
+		total int
+	}
+	stats := make(map[int64]stat, len(flat))
+
+	var walk func(nodes []*Category) ([]int64, int)
+	walk = func(nodes []*Category) ([]int64, int) {
+		allIDs := make([]int64, 0, len(nodes))
+		allTotal := 0
+		for _, n := range nodes {
+			childIDs, childTotal := walk(n.Children)
+			// 自身直接链接数 + 整棵子树的链接数
+			stats[n.ID] = stat{ids: childIDs, total: len(n.Links) + childTotal}
+			allIDs = append(allIDs, n.ID)
+			allIDs = append(allIDs, childIDs...)
+			allTotal += len(n.Links) + childTotal
+		}
+		return allIDs, allTotal
+	}
+	walk(tree)
+
+	byID := make(map[int64]Category, len(flat))
+	for _, c := range flat {
+		byID[c.ID] = c
+	}
+
+	for i := range cats {
+		info := byID[cats[i].ID]
+		cats[i].Path = info.Path
+		cats[i].Depth = info.Depth
+		cats[i].HasChildren = info.HasChildren
+		st := stats[cats[i].ID]
+		cats[i].DescendantIDs = st.ids
+		cats[i].TotalLinkCount = st.total
+	}
+	return cats
 }
 
 // Background 一张前台背景图记录。

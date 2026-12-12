@@ -4,6 +4,22 @@
 {{ end }}
 {{ template "header.html" . }}
 
+{{ if .Categories }}
+<!-- 手机端分类抽屉：由顶栏左侧汉堡按钮打开 -->
+<div class="cat-drawer-mask" id="cat-drawer-mask"></div>
+<aside class="cat-drawer" id="cat-drawer" aria-label="分类导航">
+  <div class="cat-drawer-head">
+    <span class="cat-drawer-title">分类</span>
+    <button type="button" class="icon-btn" id="cat-drawer-close" aria-label="关闭分类">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18"></path>
+      </svg>
+    </button>
+  </div>
+  {{ template "cat_nav.html" . }}
+</aside>
+{{ end }}
+
 <input type="hidden" id="quick-csrf" value="{{ .CSRFToken }}">
 <input type="hidden" id="quick-can-edit" value="{{ if .CanQuickAdd }}1{{ else }}0{{ end }}">
 
@@ -11,25 +27,13 @@
   {{ if .Categories }}
     <!-- 侧边栏模式的分类导航（默认隐藏） -->
     <aside class="category-sidebar" id="category-sidebar" hidden>
-      <nav class="cat-nav">
-        {{ range $i, $c := .Categories }}
-        <a class="cat-nav-item{{ if eq $i 0 }} active{{ end }}" href="#cat-{{ $i }}" data-cat-index="{{ $i }}">
-          {{ if $.Display.ShowCatIcon }}
-            {{ if eq $c.IconKind "text" }}<span class="cat-nav-emoji">{{ $c.IconText }}</span>
-            {{ else if eq $c.IconKind "url" }}<img class="cat-nav-img" src="{{ $c.IconSrc }}" alt="" loading="lazy">
-            {{ else if eq $c.IconKind "fa" }}<i class="cat-nav-fa {{ $c.IconFA }}"></i>{{ end }}
-          {{ end }}
-          <span class="cat-nav-name">{{ $c.Name }}</span>
-          <span class="cat-nav-count">{{ len $c.Links }}</span>
-        </a>
-        {{ end }}
-      </nav>
+      {{ template "cat_nav.html" . }}
     </aside>
 
     <div class="category-content" id="category-content">
     {{ range $i, $c := .Categories }}
-    <section class="category" data-category data-cat-index="{{ $i }}" data-category-id="{{ $c.ID }}" id="cat-{{ $i }}">
-      <h2 class="category-title">
+    <section class="category{{ if $c.HasChildren }} has-children{{ end }}" data-category data-cat-index="{{ $i }}" data-category-id="{{ $c.ID }}" data-descendant-ids="{{ range $di, $id := $c.DescendantIDs }}{{ if $di }},{{ end }}{{ $id }}{{ end }}" data-parent-id="{{ $c.ParentID }}" data-depth="{{ $c.Depth }}" style="--depth:{{ $c.Depth }}" id="cat-{{ $i }}">
+      <h2 class="category-title" title="{{ $c.Path }}">
         {{ if $.Display.ShowCatIcon }}
           {{ if eq $c.IconKind "text" }}
             <span class="category-emoji">{{ $c.IconText }}</span>
@@ -40,7 +44,7 @@
           {{ end }}
         {{ end }}
         <span class="category-name">{{ $c.Name }}</span>
-        <span class="category-count">{{ len $c.Links }}</span>
+        <span class="category-count">{{ $c.TotalLinkCount }}</span>
       </h2>
 
       {{ if $c.Links }}
@@ -58,8 +62,9 @@
               {{ else if eq .IconKind "fa" }}
                 <span class="link-icon link-icon-fa"><i class="{{ .IconFA }}"></i></span>
               {{ else }}
-                <img class="link-icon" src="{{ .IconSrc }}" alt="" loading="lazy" decoding="async"
-                     data-initial="{{ .Initial }}" data-hue="{{ .Hue }}">
+                <img class="link-icon link-icon-deferred" data-src="{{ .IconSrc }}" alt="" decoding="async"
+                     referrerpolicy="no-referrer" data-initial="{{ .Initial }}" data-hue="{{ .Hue }}">
+                {{ if .IconSrc }}<noscript><img class="link-icon" src="{{ .IconSrc }}" alt="" loading="lazy" referrerpolicy="no-referrer"></noscript>{{ end }}
               {{ end }}
             </span>
             {{ end }}
@@ -72,7 +77,7 @@
         </a>
         {{ end }}
       </div>
-      {{ else }}
+      {{ else if not $c.HasChildren }}
         <p class="category-empty">该分类下还没有网址</p>
       {{ end }}
     </section>
@@ -124,7 +129,7 @@
       <span>所属分类 <b class="req">*</b></span>
       <select name="category_id" id="quick-link-cat" required>
         <option value="">请选择</option>
-        {{ range .AllCategories }}<option value="{{ .ID }}">{{ .Name }}</option>{{ end }}
+        {{ range .CategoryOptions }}<option value="{{ .ID }}">{{ .Path }}</option>{{ end }}
       </select>
     </label>
 

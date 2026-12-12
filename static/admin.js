@@ -293,11 +293,24 @@
 
   /* ---------- 分类：新增 / 编辑 ---------- */
 
+  function setCatParentOptionsDisabled(ids) {
+    var select = byId('cat-parent');
+    if (!select) return;
+    var blocked = {};
+    for (var i = 0; i < ids.length; i++) blocked[String(ids[i])] = true;
+    for (var j = 0; j < select.options.length; j++) {
+      select.options[j].disabled = !!blocked[select.options[j].value];
+    }
+  }
+
   function resetCatForm() {
     var form = byId('cat-form');
     if (!form) return;
     form.action = ADMIN_BASE + '/categories';
     form.reset();
+    setCatParentOptionsDisabled([]);
+    var parent = byId('cat-parent');
+    if (parent) parent.value = '0';
     byId('cat-dialog-title').textContent = '新增分类';
   }
 
@@ -315,14 +328,98 @@
       btn.addEventListener('click', function () {
         var row = btn.closest('tr');
         if (!row) return;
-        byId('cat-form').action = ADMIN_BASE + '/categories/' + row.getAttribute('data-id');
+        var id = row.getAttribute('data-id');
+        var descendants = (row.getAttribute('data-descendants') || '').split(',').filter(function (s) { return s !== ''; });
+        byId('cat-form').action = ADMIN_BASE + '/categories/' + id;
         byId('cat-dialog-title').textContent = '编辑分类';
         byId('cat-name').value = row.getAttribute('data-name') || '';
         byId('cat-icon').value = row.getAttribute('data-icon') || '';
         byId('cat-sort').value = row.getAttribute('data-sort') || '';
+        setCatParentOptionsDisabled([id].concat(descendants));
+        var parent = byId('cat-parent');
+        if (parent) parent.value = row.getAttribute('data-parent-id') || '0';
         openDialog('cat-dialog');
       });
     })(catEditBtns[k]);
+  }
+
+  /* ---------- 分类树：折叠 / 展开 ---------- */
+
+  var catTable = byId('cat-table');
+  if (catTable) {
+    var catRows = catTable.querySelectorAll('tbody tr[data-id]');
+    var catRowByID = Object.create(null);
+    var catExpanded = Object.create(null);
+    var catFiltered = catTable.getAttribute('data-filtered') === '1';
+
+    for (var cr = 0; cr < catRows.length; cr++) {
+      var crID = catRows[cr].getAttribute('data-id');
+      catRowByID[crID] = catRows[cr];
+      // 默认展开一级分类；搜索时全部展开，保证命中的深层分类可见。
+      catExpanded[crID] = catFiltered || catRows[cr].getAttribute('data-depth') === '0';
+    }
+
+    function setCatExpanded(id, expanded) {
+      catExpanded[id] = expanded;
+      var row = catRowByID[id];
+      if (!row) return;
+      var btn = row.querySelector('[data-cat-toggle]');
+      if (!btn) return;
+      var label = expanded ? '收起子分类' : '展开子分类';
+      btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+
+    function syncCatRows() {
+      for (var i = 0; i < catRows.length; i++) {
+        var row = catRows[i];
+        var parentID = row.getAttribute('data-parent-id');
+        var visible = true;
+        var guard = 0;
+        while (parentID && parentID !== '0' && guard++ < 100) {
+          if (catExpanded[parentID] === false) {
+            visible = false;
+            break;
+          }
+          var parent = catRowByID[parentID];
+          if (!parent) break;
+          parentID = parent.getAttribute('data-parent-id');
+        }
+        row.hidden = !visible;
+      }
+    }
+
+    for (var ci = 0; ci < catRows.length; ci++) {
+      setCatExpanded(catRows[ci].getAttribute('data-id'), catExpanded[catRows[ci].getAttribute('data-id')]);
+    }
+    syncCatRows();
+
+    catTable.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-cat-toggle]');
+      if (!btn || !catTable.contains(btn)) return;
+      var row = btn.closest('tr');
+      if (!row) return;
+      var id = row.getAttribute('data-id');
+      setCatExpanded(id, btn.getAttribute('aria-expanded') !== 'true');
+      syncCatRows();
+    });
+
+    function setAllCatExpanded(expanded) {
+      for (var i = 0; i < catRows.length; i++) {
+        setCatExpanded(catRows[i].getAttribute('data-id'), expanded);
+      }
+      syncCatRows();
+    }
+
+    var catExpandAll = document.querySelector('[data-cat-expand-all]');
+    var catCollapseAll = document.querySelector('[data-cat-collapse-all]');
+    if (catExpandAll) {
+      catExpandAll.addEventListener('click', function () { setAllCatExpanded(true); });
+    }
+    if (catCollapseAll) {
+      catCollapseAll.addEventListener('click', function () { setAllCatExpanded(false); });
+    }
   }
 
   /* ---------- 网址：新增 / 编辑 ---------- */
@@ -420,4 +517,23 @@
       }
     });
   }
+
+  /* 导入方式：自动建树时隐藏目标分类 */
+  var importMode = document.getElementById('import-mode');
+  var importTargetField = document.getElementById('import-target-field');
+  var importTargetLabel = document.getElementById('import-target-label');
+  var importTarget = document.getElementById('import-target');
+
+  function syncImportTarget() {
+    if (!importMode || !importTargetField || !importTarget) return;
+    var needTarget = importMode.value !== 'auto';
+    importTargetField.hidden = !needTarget;
+    importTarget.required = needTarget;
+    if (importTargetLabel) {
+      importTargetLabel.textContent = importMode.value === 'under' ? '根目录' : '目标分类';
+    }
+  }
+
+  if (importMode) importMode.addEventListener('change', syncImportTarget);
+  syncImportTarget();
 })();

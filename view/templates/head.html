@@ -6,9 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>{{ if .Title }}{{ .Title }} · {{ end }}{{ with .SiteName }}{{ . }}{{ else }}Sr网址导航{{ end }}</title>
 {{ if .Favicon }}<link rel="icon" href="{{ .Base }}/uploads/{{ .Favicon }}">{{ else }}<link rel="icon" href="data:,">{{ end }}
-<link rel="stylesheet" href="{{ .Base }}/static/theme.css">
-<link rel="stylesheet" href="{{ .Base }}/static/fontawesome/css/all.min.css">
-{{ if .IsAdmin }}<link rel="stylesheet" href="{{ .Base }}/static/admin.css">{{ end }}
+<link rel="stylesheet" href="{{ .Base }}/static/theme.css?v={{ assetver }}">
+<link rel="stylesheet" href="{{ .Base }}/static/fontawesome/css/all.min.css?v={{ assetver }}">
+{{ if .IsAdmin }}<link rel="stylesheet" href="{{ .Base }}/static/admin.css?v={{ assetver }}">{{ end }}
+<noscript><style>.link-icon-deferred{display:none !important}</style></noscript>
 <script>
 /* 首屏前置应用显示配置，避免主题/布局闪烁（必须内联，不可外链）。
    配置来源：后台数据库下发（.DefaultTheme/.DefaultView/.DefaultCols），

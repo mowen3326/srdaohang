@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,15 +18,16 @@ import (
 
 // Bookmark 一条解析出的浏览器收藏。
 type Bookmark struct {
-	Title  string `json:"title"`
-	URL    string `json:"url"`
-	Folder string `json:"folder"` // 所属文件夹路径（" / " 连接），空表示未分类
-	Index  int    `json:"index"`  // 在原始列表中的索引，用于勾选导入时定位
+	Title   string   `json:"title"`
+	URL     string   `json:"url"`
+	Folder  string   `json:"folder"`  // 所属文件夹路径（" / " 连接），空表示未分类
+	Folders []string `json:"folders"` // 结构化文件夹层级，避免名称中含 "/" 时混淆
+	Index   int      `json:"index"`   // 在原始列表中的索引，用于勾选导入时定位
 }
 
 // BookmarkGroup 按文件夹分组后的书签集合。
 type BookmarkGroup struct {
-	Folder    string     // 文件夹名，空表示「未分类」
+	Folder    string // 文件夹名，空表示「未分类」
 	Bookmarks []Bookmark
 }
 
@@ -45,6 +48,7 @@ var tagRe = regexp.MustCompile(`(?is)<[^>]+>`)
 
 // parseBookmarks 解析浏览器导出的 Netscape Bookmark HTML 文件，按文件夹归类返回书签列表。
 // 文件夹名支持嵌套，用栈维护层级；书签的 Folder 字段记录其所在文件夹路径（用 " / " 连接）。
+// 浏览器导出时自动包在「书签栏 / Bookmarks bar」等顶层容器里，这一层不应当成分类。
 func parseBookmarks(data []byte) []Bookmark {
 	var out []Bookmark
 	var stack []string // 文件夹层级栈
@@ -76,26 +80,62 @@ func parseBookmarks(data []byte) []Bookmark {
 			if title == "" {
 				title = url
 			}
+			folders := stripBrowserRootFolders(stack)
 			folder := ""
-			if len(stack) > 0 {
-				folder = strings.Join(stack, " / ")
+			if len(folders) > 0 {
+				folder = strings.Join(folders, " / ")
 			}
-			out = append(out, Bookmark{Title: title, URL: url, Folder: folder, Index: len(out)})
+			out = append(out, Bookmark{
+				Title:   title,
+				URL:     url,
+				Folder:  folder,
+				Folders: folders,
+				Index:   len(out),
+			})
 		}
 	}
 	return out
 }
 
-// isUnsafeURL 判断导入的书签 URL 是否属于危险协议。
-// 拒绝 javascript:/vbscript:/data: 等可执行或非导航协议，仅放行 http/https 及站内相对地址。
-func isUnsafeURL(u string) bool {
-	lower := strings.ToLower(u)
-	for _, p := range []string{"javascript:", "vbscript:", "data:", "file:", "about:"} {
-		if strings.HasPrefix(lower, p) {
-			return true
-		}
+// stripBrowserRootFolders 去掉浏览器导出文件最外层的固定容器名。
+// 容器仍保留在解析栈里用于正确匹配 </DL>，只在生成书签路径时忽略。
+func stripBrowserRootFolders(stack []string) []string {
+	folders := append([]string(nil), stack...)
+	for len(folders) > 0 && isBrowserRootFolder(folders[0]) {
+		folders = folders[1:]
+	}
+	return folders
+}
+
+// isBrowserRootFolder 判断是否为浏览器自动生成的顶层收藏容器。
+func isBrowserRootFolder(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "书签栏", "收藏夹栏", "书签工具栏", "书签菜单",
+		"bookmarks bar", "bookmarks toolbar", "bookmarks menu",
+		"favorites bar", "favorites toolbar",
+		"其他书签", "其他收藏夹", "other bookmarks":
+		return true
 	}
 	return false
+}
+
+// isUnsafeURL 判断导入的书签 URL 是否属于危险协议。
+// 只放行 http/https 与无协议的相对地址；javascript:、data:、file: 等一律拒绝。
+// 用协议解析而不是字符串前缀，避免前导空白、大小写、控制字符等绕过。
+func isUnsafeURL(u string) bool {
+	s := strings.TrimSpace(u)
+	if s == "" {
+		return true
+	}
+	parsed, err := url.Parse(s)
+	if err != nil {
+		return true
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "", "http", "https":
+		return false
+	}
+	return true
 }
 
 // decodeHTMLEntities 解码常见 HTML 实体。
@@ -146,21 +186,24 @@ func (h *ImportHandler) renderImport(c *echo.Context, bookmarks []Bookmark, msg 
 		return err
 	}
 
+	categoryOptions := model.FlattenCategoryTree(model.BuildCategoryTree(cats))
+
 	data := map[string]any{
-		"Title":         "导入收藏",
-		"IsAdmin":       true,
-		"CatCount":      catCount,
-		"LinkCount":     linkCount,
-		"SettingsOpen":  true,
-		"ActiveTab":     "import",
-		"SiteName":      name,
-		"Logo":          logoLight,
-		"LogoLight":     logoLight,
-		"LogoDark":      logoDark,
-		"Categories":    cats,
-		"ImportMessage": msg,
-		"OKCount":       okCount,
-		"ImportError":   errMsg,
+		"Title":           "导入收藏",
+		"IsAdmin":         true,
+		"CatCount":        catCount,
+		"LinkCount":       linkCount,
+		"SettingsOpen":    true,
+		"ActiveTab":       "import",
+		"SiteName":        name,
+		"Logo":            logoLight,
+		"LogoLight":       logoLight,
+		"LogoDark":        logoDark,
+		"Categories":      cats,
+		"CategoryOptions": categoryOptions,
+		"ImportMessage":   msg,
+		"OKCount":         okCount,
+		"ImportError":     errMsg,
 	}
 
 	if bookmarks != nil {
@@ -228,18 +271,27 @@ func (h *ImportHandler) UploadImport(c *echo.Context) error {
 	return h.renderImport(c, bookmarks, "", 0, "")
 }
 
-// SaveImport 将选中的书签批量导入到目标分类，成功后保留剩余书签。
+// SaveImport 将选中的书签批量导入，成功后保留剩余书签。
 func (h *ImportHandler) SaveImport(c *echo.Context) error {
 	ctx := c.Request().Context()
-
-	catID, err := strconv.ParseInt(c.FormValue("category_id"), 10, 64)
-	if err != nil || catID <= 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "请选择目标分类")
-	}
 
 	if err := c.Request().ParseForm(); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "表单解析失败")
 	}
+
+	mode := strings.TrimSpace(c.FormValue("import_mode"))
+	if mode == "" {
+		mode = "auto"
+	}
+	if mode != "auto" && mode != "flat" && mode != "under" {
+		return echo.NewHTTPError(http.StatusBadRequest, "无效的导入方式")
+	}
+
+	catID, _ := strconv.ParseInt(c.FormValue("category_id"), 10, 64)
+	if mode != "auto" && catID <= 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "请选择目标分类")
+	}
+
 	// 选中的书签索引（多个同名 checkbox）
 	selVals := c.Request().Form["selected"]
 	if len(selVals) == 0 {
@@ -260,39 +312,54 @@ func (h *ImportHandler) SaveImport(c *echo.Context) error {
 		}
 	}
 
-	// 计算目标分类下现有链接的最大 sort_order，接着递增
-	maxOrder := 0
+	cats, err := h.store.ListCategories(ctx)
+	if err != nil {
+		return err
+	}
+	resolver := newCategoryPathResolver(h.store, cats)
 	links, err := h.store.ListLinks(ctx)
 	if err != nil {
 		return err
 	}
+	maxOrder := make(map[int64]int)
 	for _, l := range links {
-		if l.CategoryID == catID && l.SortOrder > maxOrder {
-			maxOrder = l.SortOrder
+		if l.SortOrder > maxOrder[l.CategoryID] {
+			maxOrder[l.CategoryID] = l.SortOrder
 		}
 	}
 
 	imported := 0
 	var remaining []Bookmark
 	for i, b := range bookmarks {
-		if idxSet[i] {
-			maxOrder++
-			l := &model.Link{
-				CategoryID: catID,
-				Title:      b.Title,
-				URL:        b.URL,
-				Icon:       "", // 留空，前台自动取站点 favicon
-				SortOrder:  maxOrder,
-			}
-			if err := h.store.CreateLink(ctx, l); err != nil {
-				return err
-			}
-			imported++
-		} else {
+		if !idxSet[i] {
 			// 重新编号，使 Index 始终等于剩余列表的下标
 			b.Index = len(remaining)
 			remaining = append(remaining, b)
+			continue
 		}
+
+		leafID := catID
+		if mode == "auto" {
+			leafID, err = resolver.EnsurePath(ctx, 0, bookmarkFolders(b), "未分类")
+		} else if mode == "under" {
+			leafID, err = resolver.EnsurePath(ctx, catID, bookmarkFolders(b), "")
+		}
+		if err != nil {
+			return err
+		}
+
+		maxOrder[leafID]++
+		l := &model.Link{
+			CategoryID: leafID,
+			Title:      b.Title,
+			URL:        b.URL,
+			Icon:       "", // 留空，前台自动取站点 favicon
+			SortOrder:  maxOrder[leafID],
+		}
+		if err := h.store.CreateLink(ctx, l); err != nil {
+			return err
+		}
+		imported++
 	}
 
 	msg := "成功导入 " + strconv.Itoa(imported) + " 条收藏"
@@ -301,4 +368,92 @@ func (h *ImportHandler) SaveImport(c *echo.Context) error {
 		return h.renderImport(c, nil, msg, imported, "")
 	}
 	return h.renderImport(c, remaining, msg, imported, "")
+}
+
+func bookmarkFolders(b Bookmark) []string {
+	folders := b.Folders
+	if len(folders) == 0 {
+		if strings.TrimSpace(b.Folder) == "" {
+			return nil
+		}
+		folders = strings.Split(b.Folder, " / ")
+	}
+	return stripBrowserRootFolders(folders)
+}
+
+// categoryPathResolver 按路径逐级复用/创建分类，确保同一批导入不会重复建类。
+type categoryPathResolver struct {
+	store     store.Store
+	cats      []model.Category
+	index     map[string]int64
+	nextOrder map[int64]int
+}
+
+func newCategoryPathResolver(s store.Store, cats []model.Category) *categoryPathResolver {
+	r := &categoryPathResolver{
+		store:     s,
+		cats:      append([]model.Category(nil), cats...),
+		index:     make(map[string]int64),
+		nextOrder: make(map[int64]int),
+	}
+	for _, c := range r.cats {
+		r.index[categoryKey(c.ParentID, c.Name)] = c.ID
+		if c.SortOrder > r.nextOrder[c.ParentID] {
+			r.nextOrder[c.ParentID] = c.SortOrder
+		}
+	}
+	return r
+}
+
+func categoryKey(parentID int64, name string) string {
+	return strconv.FormatInt(parentID, 10) + "\x00" + name
+}
+
+func (r *categoryPathResolver) EnsurePath(ctx context.Context, rootID int64, folders []string, emptyName string) (int64, error) {
+	parentID := rootID
+	names := make([]string, 0, len(folders))
+	for _, raw := range folders {
+		name := strings.TrimSpace(raw)
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		if rootID > 0 || emptyName == "" {
+			return rootID, nil
+		}
+		return r.ensure(ctx, rootID, emptyName)
+	}
+	for _, name := range names {
+		id, err := r.ensure(ctx, parentID, name)
+		if err != nil {
+			return 0, err
+		}
+		parentID = id
+	}
+	return parentID, nil
+}
+
+func (r *categoryPathResolver) ensure(ctx context.Context, parentID int64, name string) (int64, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return parentID, nil
+	}
+	key := categoryKey(parentID, name)
+	if id, ok := r.index[key]; ok {
+		return id, nil
+	}
+
+	r.nextOrder[parentID]++
+	cat := &model.Category{
+		ParentID:  parentID,
+		Name:      name,
+		SortOrder: r.nextOrder[parentID],
+	}
+	if err := r.store.CreateCategory(ctx, cat); err != nil {
+		return 0, err
+	}
+	r.cats = append(r.cats, *cat)
+	r.index[key] = cat.ID
+	return cat.ID, nil
 }
