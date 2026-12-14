@@ -1,0 +1,72 @@
+{{ template "head.html" . }}
+{{ template "admin_nav.html" . }}
+
+<div class="admin-layout">
+  {{ template "admin_sidebar.html" . }}
+  <main class="admin-main">
+    <section class="tab-panel">
+      <div class="panel">
+        <div class="panel-head"><h2>当前运行环境</h2></div>
+        <table class="about-meta">
+          <tbody>
+            <tr>
+              <th>程序版本</th>
+              <td><code>v{{ .Version }}</code></td>
+            </tr>
+            <tr>
+              <th>运行模式</th>
+              <td>{{ .Mode }}</td>
+            </tr>
+            <tr>
+              <th>Go 运行时</th>
+              <td><code>{{ .GoVersion }}</code> · <code>{{ .Platform }}</code></td>
+            </tr>
+            <tr>
+              <th>监听地址</th>
+              <td><code>{{ .Addr }}</code></td>
+            </tr>
+            <tr>
+              <th>数据库</th>
+              <td>SQLite · <code>{{ .DBPath }}</code></td>
+            </tr>
+            <tr>
+              <th>后台路径</th>
+              <td><code>{{ .AdminPath }}</code></td>
+            </tr>
+            <tr>
+              <th>统一网关</th>
+              <td>{{ .Gateway }}</td>
+            </tr>
+            <tr>
+              <th>进程启动</th>
+              <td>{{ .StartedAt }} · 已运行 {{ .Uptime }}</td>
+            </tr>
+            <tr>
+              <th>数据规模</th>
+              <td>{{ .CatCount }} 个分类 · {{ .LinkCount }} 条网址</td>
+            </tr>
+            <tr>
+              <th>登录有效期</th>
+              <td>{{ .SessionDays }} 天</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="field-desc">以上信息在服务启动时采集；修改监听地址、数据库路径或后台路径后，需要重启服务才会更新。</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>交流信息</h2></div>
+        <table class="about-meta">
+          <tbody>
+            <tr>
+              <th>QQ 群</th>
+              <td><code>1136442081</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+{{ template "footer.html" . }}

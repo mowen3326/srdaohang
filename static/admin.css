@@ -1322,3 +1322,39 @@
   .icon-variant { gap: 8px; padding: 8px 10px; }
   .icon-variant code { font-size: 12px; }
 }
+
+/* ---------- 设置：关于系统 ---------- */
+.about-meta code {
+  padding: 1px 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.2px;
+  background: var(--surface-hover);
+  border-radius: 5px;
+  word-break: break-all;
+}
+.about-meta {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.about-meta th,
+.about-meta td {
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.about-meta tr:last-child th,
+.about-meta tr:last-child td { border-bottom: none; }
+.about-meta th {
+  width: 104px;
+  font-weight: 600;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.about-meta td { color: var(--text); word-break: break-word; }
+
+@media (max-width: 640px) {
+  .about-meta th { width: 84px; }
+  .about-meta th, .about-meta td { padding: 8px 2px; font-size: 12.5px; }
+}

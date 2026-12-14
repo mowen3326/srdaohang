@@ -158,6 +158,17 @@ func main() {
 	admin.POST("/display/favicon", settingsH.UploadFavicon)
 	admin.POST("/display/favicon/clear", settingsH.ClearFavicon)
 
+	aboutH := handler.NewAbout(db, handler.AboutInfo{
+		Version:       appVersion(),
+		Addr:          cfg.Addr,
+		DBPath:        cfg.DBPath,
+		SessionDays:   int(cfg.SessionTTL.Hours() / 24),
+		Dev:           dev,
+		GatewayPrefix: gatewayPrefix,
+		GatewaySocket: gatewaySocket,
+	})
+	admin.GET("/about", aboutH.AboutPage)
+
 	importH := handler.NewImport(db)
 	admin.GET("/import", importH.ImportPage)
 	admin.POST("/import", importH.UploadImport)

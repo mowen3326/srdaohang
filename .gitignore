@@ -23,7 +23,10 @@ DEPLOY.md
 srdaohang-image.zip
 
 # 飞牛 fnOS 专用打包目录（本地使用，不随 GitHub 源码发布）
-/packaging/fnos/
+# 例外：version.txt 被 version.go 用 go:embed 嵌入，必须随源码走，
+# 否则拉下源码后 go build 会因缺少嵌入文件而失败。
+/packaging/fnos/*
+!/packaging/fnos/version.txt
 
 # 本地开发工具（图标目录生成器与中文词表，仅在升级 Font Awesome 时使用）
 /tools/
