@@ -2,7 +2,9 @@ package config
 
 import (
 	"log/slog"
+	"net"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -11,7 +13,7 @@ import (
 // 管理员账号不在此处配置：首次启动后访问 /admin/setup 创建，
 // 凭据以 PBKDF2 哈希形式存于数据库，因此不存在任何默认密码。
 type Config struct {
-	Addr       string        // 监听地址，默认 :8080
+	Addr       string        // 监听地址，仅 IPv4，默认 0.0.0.0:8080
 	DBPath     string        // SQLite 文件路径
 	SessionKey []byte        // 会话 Cookie 的 HMAC 签名密钥
 	SessionTTL time.Duration // 登录有效期，默认 7 天
@@ -25,7 +27,7 @@ const MinPasswordLen = 6
 // Load 读取环境变量生成配置，缺失项使用安全默认值。
 func Load() *Config {
 	cfg := &Config{
-		Addr:       envOr("ADDR", ":8080"),
+		Addr:       normalizeIPv4Addr(envOr("ADDR", "0.0.0.0:8080")),
 		DBPath:     envOr("DB_PATH", "data/daohang.db"),
 		SessionTTL: 7 * 24 * time.Hour,
 		Secure:     envBool("SECURE_COOKIE"),
@@ -63,4 +65,19 @@ func envBool(key string) bool {
 		return true
 	}
 	return false
+}
+
+// normalizeIPv4Addr 将监听地址统一成 IPv4 形式，保证服务只监听 IPv4。
+// ":8080"、"[::]:8080" 这类通配/IPv6 写法会归一到 "0.0.0.0:8080"，
+// 明确的 IPv4 地址（如 127.0.0.1:8080）保持不变。
+// 无法解析的写法原样返回，由 net.Listen("tcp4", ...) 报错提示。
+func normalizeIPv4Addr(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	if host == "" || strings.Contains(host, ":") {
+		host = "0.0.0.0"
+	}
+	return net.JoinHostPort(host, port)
 }

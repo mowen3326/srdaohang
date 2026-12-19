@@ -12,8 +12,8 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -228,10 +228,17 @@ func main() {
 	}
 
 	// 端口直连入口：未设置 GATEWAY_SOCKET 时仍是原来的单 TCP 服务。
-	tcpServer := &http.Server{Addr: cfg.Addr, Handler: e}
+	// 用 tcp4 显式建监听器：ListenAndServe 内部走 "tcp"，在双栈系统上会同时
+	// 绑定 IPv4(0.0.0.0) 与 IPv6([::])；"tcp4" 保证任何部署方式都只监听 IPv4。
+	tcpLn, err := net.Listen("tcp4", cfg.Addr)
+	if err != nil {
+		slog.Error("TCP 端口监听失败（仅监听 IPv4）", "error", err, "addr", cfg.Addr)
+		os.Exit(1)
+	}
+	tcpServer := &http.Server{Handler: e}
 	servers = append(servers, tcpServer)
 	go func() {
-		if err := tcpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := tcpServer.Serve(tcpLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("服务异常退出", "error", err)
 			os.Exit(1)
 		}

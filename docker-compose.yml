@@ -7,7 +7,8 @@ services:
     container_name: srdaohang
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      # 只把容器的 IPv4 端口发布到宿主机 IPv4，避免宿主机同时监听 [::]:8080
+      - "0.0.0.0:8080:8080"
     environment:
       # 必须设置。生成方式：head -c 32 /dev/urandom | base64
       # 未设置时 compose 会直接报错，避免误用内置默认密钥。

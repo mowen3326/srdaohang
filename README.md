@@ -49,7 +49,7 @@ export SESSION_SECRET="$(head -c 32 /dev/urandom | base64)"
 
 | 变量 | 说明 | 默认值 |
 |---|---|---|
-| `ADDR` | 监听地址 | `:8080` |
+| `ADDR` | 监听地址（仅 IPv4；填 `:8080` 或 IPv6 写法都会归一到 IPv4 通配地址） | `0.0.0.0:8080` |
 | `DB_PATH` | SQLite 数据库文件路径 | `data/daohang.db` |
 | `SESSION_SECRET` | 会话 Cookie 的 HMAC 签名密钥 | 内置默认值（不安全，务必覆盖） |
 | `SECURE_COOKIE` | 置 `1` 时 Cookie 仅通过 HTTPS 下发 | `0` |
@@ -76,7 +76,7 @@ sudo systemctl enable --now daohang
 docker build -t srdaohang:latest .
 
 docker run -d --name srdaohang \
-  -p 8080:8080 \
+  -p 0.0.0.0:8080:8080 \
   -e SESSION_SECRET="$(head -c 32 /dev/urandom | base64)" \
   -v srdaohang-data:/app/data \
   --restart unless-stopped \
